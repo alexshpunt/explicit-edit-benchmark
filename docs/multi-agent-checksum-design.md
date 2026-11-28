@@ -1010,3 +1010,31 @@ Agent IDE's shared run still did not fit. A run with ten agents measured about
 16.5 GB before the runner and clangd. Starting the pool five agents at a time
 did not help, since the memory goes to the work and not to the start; the
 shared pool keeps the batched start because it cannot hurt.
+
+## Twenty-fifth round: the hard preset on 20,000 lines
+
+The `hard` preset now asks for about 20,000 lines. Seed 7 ran every harness and
+model in both modes, Agent IDE from commit `56ad2d30`, its isolated runs with
+eight agents at once:
+
+| Harness and model | Precision | Resilience | Overall | Integrity  | Final           |
+| ----------------- | --------- | ---------- | ------- | ---------- | --------------- |
+| Agent IDE, Terra  | 97.9%     | 98.4%      | 96.4%   | 98.0% (4)  | 94.4% (185/196) |
+| Agent IDE, Luna   | 79.7%     | 90.8%      | 72.4%   | 89.7% (22) | 65.0% (139/214) |
+| Bash, Terra       | 81.8%     | 91.7%      | 75.0%   | 86.9% (29) | 65.2% (144/221) |
+| Bash, Luna        | 90.1%     | 85.5%      | 77.1%   | 88.9% (24) | 68.5% (148/216) |
+
+The 25 Agent IDE agents of a shared run peaked at 10.7 GB with the runner and
+clangd. Precision alone stays within a point of the 58,000-line runs of the
+twenty-fourth round for Terra with either harness and moves by 2 points for
+Luna, so the smaller file keeps the difficulty. Both modes of the four
+combinations cost $4.41 and took 25 minutes; each shared run took 1 to 3
+minutes.
+
+Agent IDE with Luna passed 18 edits more in the crowd than alone: 32 of its
+edits failed alone, most by touching other text, and passed in the crowd. Those
+checked, such as edit 7, moved a function right but left two empty lines where
+it stood, the deletion of the twenty-second round. The isolated grade compares
+the whole file byte for byte; the shared grade compares paragraphs and does not
+see how many empty lines stand between them, so the same mistake fails alone
+and passes in the crowd. The two grades should agree on empty lines.
