@@ -54,6 +54,10 @@ export const CHECKSUM_DELIVERY_DEADLINE_MS = 300_000;
  * shared run is a pool of 25.
  */
 export const CHECKSUM_AGENTS = 25;
+/** Agents of a shared pool that start at once during its warm-up. */
+const WARM_UP_BATCH = 5;
+/** @param {PromiseSettledResult<unknown>} entry */
+const isRejected = (entry) => entry.status === "rejected";
 /** New attempts of an isolated task whose delivery the provider broke off, and the
  * wait before each: such failures come in bursts of a few seconds, so an attempt
  * right away fails the same way.
@@ -844,12 +848,18 @@ export async function runChecksumShared(
   const started = Date.now();
   try {
     // Warm-up: every agent of the pool starts before any task is given, so the first
-    // tasks start together.
-    const settled = await Promise.allSettled(
-      Array.from({ length: team }, (_, index) => drivers.createDriver(null, index + 1, { signal })),
-    );
+    // tasks start together. Agents start a few at a time: a harness can need far more
+    // memory while it starts than once it runs, and 25 cold starts at once can exhaust
+    // the machine before the first task.
+    const settled = [];
+    for (let first = 0; first < team && !settled.some(isRejected); first += WARM_UP_BATCH) {
+      const batch = Array.from({ length: Math.min(WARM_UP_BATCH, team - first) }, (_, index) =>
+        drivers.createDriver(null, first + index + 1, { signal }),
+      );
+      settled.push(...(await Promise.allSettled(batch)));
+    }
     warm.push(...settled.map((entry) => (entry.status === "fulfilled" ? entry.value : null)));
-    const failure = settled.find((entry) => entry.status === "rejected");
+    const failure = settled.find(isRejected);
     if (failure) throw failure.reason;
     warmUpSeconds = Number(((Date.now() - started) / 1000).toFixed(1));
     pool = await runAgentQueue(project.tasks, {
