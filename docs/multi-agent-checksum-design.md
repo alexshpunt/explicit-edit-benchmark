@@ -202,9 +202,9 @@ lines, and flags beside it override them:
 
 - `full` takes all 54 clusters, 342 edits in a file of about 61,700 lines. It
   covers every difficulty and is the run for a release.
-- `hard` takes 29 clusters, 192 edits in a file of about 26,000 lines (1 MB): the
-  preset adds no functions, and the edits alone take that much. On 58,000 lines 25
-  Agent IDE agents needed about 660 MB each, more than a 16 GB machine has. It is the base for fast and cheap stress runs. Its clusters are the
+- `hard` takes 29 clusters, 192 edits in a file of about 20,000 lines (0.8 MB),
+  the base for fast and cheap stress runs. On 58,000 lines 25 Agent IDE agents
+  needed about 660 MB each, more than a 16 GB machine has. Its clusters are the
   clusters whose traps failed alone at least twice across Bash and Agent IDE with
   Terra and Luna in the full run of seed 42, and f, j and L, whose traps a Bash
   crowd lost at least twice more than alone. Each other cluster lost at most one

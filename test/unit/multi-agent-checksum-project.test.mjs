@@ -73,7 +73,7 @@ test("the full preset takes every cluster and the hard preset a part of them", (
     Object.values(CHECKSUM_PRESETS).map(({ perVariant, lines }) => ({ perVariant, lines })),
     [
       { perVariant: 3, lines: 50000 },
-      { perVariant: 3, lines: 0 },
+      { perVariant: 3, lines: 14300 },
     ],
   );
 });

@@ -97,9 +97,9 @@ export const CHECKSUM_PRESETS = Object.freeze({
   hard: Object.freeze({
     clusters: "BHIJKLNOVWXaefhijmnopqrstvyz1",
     perVariant: 3,
-    // No added functions: the edits alone take about 26,000 lines. 25 Agent IDE
-    // agents needed about 660 MB each on 58,000 lines, more than a 16 GB machine has.
-    lines: 0,
+    // About 20,000 lines: 25 Agent IDE agents needed about 660 MB each on 58,000
+    // lines, more than a 16 GB machine has.
+    lines: 14300,
   }),
 });
 const MODULUS = 1000003;

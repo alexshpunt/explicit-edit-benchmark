@@ -16,9 +16,9 @@ shared-run starts a pool of N agents (25 by default) on one main.cpp; each agent
 takes the next task from one queue as soon as it has finished its last one and
 keeps its session, and the final file is graded against the reference.
 --preset hard|full sets the clusters, edits per variant and lines of a named run:
-full takes all 54 clusters in 50,000 lines and hard the 29 that failed most often
-with no added functions, about 26,000 lines, both with 3 trap and 3 control edits per
-cluster; flags given beside it override it.
+full takes all 54 clusters in about 61,700 lines and hard the 29 that failed most
+often in about 20,000 lines, both with 3 trap and 3 control edits per cluster; flags
+given beside it override it.
 --clusters LETTERS picks the clusters, such as BCFG or XYZab01: letters are case
 sensitive, the clusters after Z are lowercase, and those after z are the digits 0
 and 1; --per-variant N sets the trap
