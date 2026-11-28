@@ -951,3 +951,60 @@ isolated run then; now such a delivery ends its own task with the status
 `error`, the workspace is graded as the agent left it, and the run goes on, as
 in the shared run. The second run used the same commit and configuration. The runs cost $0.66 for Terra and $0.16 for Luna, both modes
 included.
+
+## Twenty-third round: every cluster on 61,687 lines
+
+Seed 42 ran the `full` preset: all 54 clusters, three traps and three controls
+each, 342 edits in 61,687 lines. Bash ran both modes, Pi Agent IDE 1.1.0 only the
+isolated one, with eight agents at once:
+
+| Harness and model | Precision | Resilience | Overall | Integrity   | Final           |
+| ----------------- | --------- | ---------- | ------- | ----------- | --------------- |
+| Bash, Terra       | 90.1%     | 92.9%      | 83.6%   | 94.2% (21)  | 78.8% (286/363) |
+| Bash, Luna        | 91.5%     | 49.2%      | 45.0%   | 49.8% (345) | 22.4% (154/687) |
+| Agent IDE, Terra  | 98.5%     |            |         |             |                 |
+| Agent IDE, Luna   | 82.5%     |            |         |             |                 |
+
+Integrity gives the damaged paragraphs in brackets. One Bash Terra task ended
+with `ENOSPC`, likely the sandbox's `/tmp`. Of the 60 tasks Agent IDE with Luna
+lost alone, 32 differ from the reference only by an empty line, the same
+deletion as in the twenty-second round; of the 29 Bash with Luna lost, 9.
+
+The edits that fail stay in the same clusters as on fewer of them: the scores
+are higher than in the six-cluster rounds because those six were the hardest,
+not because the file got easier. Agent IDE's shared run did not fit in memory:
+25 agents with Pi Agent IDE, clangd and the runner passed the 15.5 GB of the
+machine.
+
+These runs chose the `hard` preset. Its clusters fail in different combinations
+of harness and model: O lost eight of its twelve traps alone, a six (all with
+Agent IDE), v five, and B, H, N, o, p, y and z four each. Sixteen clusters lost
+no trap alone in any combination; their losses in the crowd come from the Bash
+Luna crowd's mass deletions, not from their own difficulty.
+
+## Twenty-fourth round: the hard preset on a new seed
+
+Seed 7 ran the `hard` preset, 192 edits in 57,961 lines, to check that the set
+chosen on seed 42 stays hard. Agent IDE ran from commit `56ad2d30` of its
+`develop` branch, eight isolated agents at once:
+
+| Harness and model | Precision | Resilience | Overall | Integrity  | Final           |
+| ----------------- | --------- | ---------- | ------- | ---------- | --------------- |
+| Bash, Terra       | 82.3%     | 91.1%      | 75.0%   | 86.5% (30) | 64.9% (144/222) |
+| Bash, Luna        | 88.0%     | 82.8%      | 72.9%   | 92.3% (16) | 67.3% (140/208) |
+| Agent IDE, Terra  | 97.4%     |            |         |            |                 |
+| Agent IDE, Luna   | 77.6%     |            |         |            |                 |
+
+Every combination scores lower alone than on the full set of seed 42, so the
+set holds on a seed it was not chosen on. Traps of 24 of the 29 clusters failed
+alone at least once; L, V, X, h and j failed none. The combinations still fail
+on different clusters: Bash with Terra lost every trap of B, I, N, O and o alone
+on both seeds, Agent IDE with Terra lost only a and n, and Agent IDE with Luna
+lost every trap of a and t and two of r, s, K and n. The isolated runs cost $0.63, $0.13, $1.34 and $0.29
+and took 2 to 10 minutes.
+
+Agent IDE's shared run still did not fit. A run with ten agents measured about
+660 MB per Agent IDE agent at work on the 2.4 MB file, so 25 agents need about
+16.5 GB before the runner and clangd. Starting the pool five agents at a time
+did not help, since the memory goes to the work and not to the start; the
+shared pool keeps the batched start because it cannot hurt.
