@@ -15,6 +15,9 @@ and grades each result byte for byte against that task's reference.
 shared-run starts a pool of N agents (25 by default) on one main.cpp; each agent
 takes the next task from one queue as soon as it has finished its last one and
 keeps its session, and the final file is graded against the reference.
+--preset hard|full sets the clusters, edits per variant and lines of a named run:
+full takes all 54 clusters and hard the 29 that failed most often, both with 3 trap
+and 3 control edits per cluster and 50,000 lines; flags given beside it override it.
 --clusters LETTERS picks the clusters, such as BCFG or XYZab01: letters are case
 sensitive, the clusters after Z are lowercase, and those after z are the digits 0
 and 1; --per-variant N sets the trap
@@ -44,6 +47,7 @@ const { values, positionals } = parseArgs({
     edits: { type: "string" },
     lines: { type: "string" },
     compact: { type: "boolean" },
+    preset: { type: "string" },
   },
 });
 const [command, seedText, target] = positionals;
@@ -52,17 +56,28 @@ assert.ok(
   help,
 );
 const seed = Number(seedText);
-/** Project size options; omitted ones keep the generator's defaults. */
-const options = Object.fromEntries(
-  [
-    ["per-variant", "perVariant"],
-    ["density", "density"],
-    ["edits", "edits"],
-    ["lines", "lines"],
-  ]
-    .filter(([flag]) => values[flag] !== undefined)
-    .map(([flag, key]) => [key, Number(values[flag])]),
+const { CHECKSUM_PRESETS } =
+  await import("../../src/suites/explicit-edit-multi-agent/generation/checksum-project.mjs");
+assert.ok(
+  values.preset === undefined || Object.hasOwn(CHECKSUM_PRESETS, values.preset),
+  `Unknown preset ${values.preset}; use ${Object.keys(CHECKSUM_PRESETS).join(" or ")}`,
 );
+/** Project size options: a preset, then the flags given; omitted ones keep the
+ * generator's defaults.
+ */
+const options = {
+  ...(values.preset === undefined ? {} : CHECKSUM_PRESETS[values.preset]),
+  ...Object.fromEntries(
+    [
+      ["per-variant", "perVariant"],
+      ["density", "density"],
+      ["edits", "edits"],
+      ["lines", "lines"],
+    ]
+      .filter(([flag]) => values[flag] !== undefined)
+      .map(([flag, key]) => [key, Number(values[flag])]),
+  ),
+};
 if (values.clusters !== undefined) options.clusters = values.clusters;
 if (values.compact) options.compact = true;
 

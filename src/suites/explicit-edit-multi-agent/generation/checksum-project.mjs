@@ -82,6 +82,24 @@ export const CHECKSUM_PROJECT_DEFAULTS = Object.freeze({
   // The least number of lines of the start main.cpp; 0 adds no extra functions.
   lines: 0,
 });
+/** Named project settings for runs. `full` takes every cluster. `hard` takes the
+ * clusters whose traps failed at least twice alone across Bash and Agent IDE with
+ * Terra and Luna on seed 42 of the full set, and those whose traps a Bash crowd lost
+ * at least twice more than alone (f, j, L); each other cluster lost at most one of
+ * its twelve traps alone. Set `hard` again from new results, never from one harness.
+ */
+export const CHECKSUM_PRESETS = Object.freeze({
+  full: Object.freeze({
+    clusters: Object.keys(CHECKSUM_CLUSTERS).join(""),
+    perVariant: 3,
+    lines: 50000,
+  }),
+  hard: Object.freeze({
+    clusters: "BHIJKLNOVWXaefhijmnopqrstvyz1",
+    perVariant: 3,
+    lines: 50000,
+  }),
+});
 const MODULUS = 1000003;
 // Library functions have prototypes and are the only functions other functions call,
 // so every other function can stand anywhere above main.

@@ -7,6 +7,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import {
   CHECKSUM_CLUSTERS,
+  CHECKSUM_PRESETS,
   CHECKSUM_PROJECT_DEFAULTS,
   classText,
   definitionText,
@@ -60,6 +61,20 @@ async function output(root, name, source, signal, files = {}) {
   assert.equal(stderr, "");
   return stdout;
 }
+
+test("the full preset takes every cluster and the hard preset a part of them", () => {
+  const all = Object.keys(CHECKSUM_CLUSTERS).sort();
+  assert.deepEqual(CHECKSUM_PRESETS.full.clusters.split("").sort(), all);
+  const hard = CHECKSUM_PRESETS.hard.clusters.split("");
+  assert.equal(new Set(hard).size, hard.length);
+  assert.ok(hard.length > 0 && hard.length < all.length);
+  assert.ok(hard.every((cluster) => all.includes(cluster)));
+  for (const preset of Object.values(CHECKSUM_PRESETS))
+    assert.deepEqual(
+      { perVariant: preset.perVariant, lines: preset.lines },
+      { perVariant: 3, lines: 50000 },
+    );
+});
 
 test("a seed fixes the checksum project and its tasks", () => {
   assert.deepEqual(generateChecksumProject(7), generateChecksumProject(7));
