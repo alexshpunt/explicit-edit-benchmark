@@ -18,8 +18,9 @@ const TRANSIENT = new Set(["message_update", "tool_stream_update", "tool_executi
  * lines are kept too. `onEvent(event)` observes each event as it arrives.
  * Without `continues`, a participant runs one delivery, as the per-delivery lifecycle
  * does. With it, the participant stays open after a delivery, and each later delivery
- * starts a process with `continuation: true`, which resumes the CLI's saved session
- * from the participant's own state, so an agent that keeps its session across tasks
+ * starts a process with `continuation: true` and `session`, the id of the last
+ * `session` event, which resumes the CLI's saved session from the participant's own
+ * state, so an agent that keeps its session across tasks
  * remembers them as a native Pi agent does.
  */
 export function cliParticipant({
@@ -44,7 +45,10 @@ export function cliParticipant({
   let deliveries = 0;
   let running = false;
   let closed = false;
+  // The CLI session of the last delivery, which a continuation may need by id.
+  let session;
   const trace = (event) => {
+    if (event.type === "session" && event.id) session = event.id;
     if (!TRANSIENT.has(event.type)) events.push(event);
     if (eventsFile) appendFileSync(eventsFile, JSON.stringify(event) + "\n", { mode: 0o600 });
     try {
@@ -83,11 +87,11 @@ export function cliParticipant({
       assert.ok(continues || deliveries === 0, `A ${name} participant runs one delivery`);
       assert.ok(!closed, `${name} participant is closed`);
       assert.ok(!running, `A ${name} participant runs one delivery at a time`);
-      running = true;
       const continuation = deliveries > 0;
+      const args = [...sandboxArgs, ...command(prompt, { continuation, session })];
+      running = true;
       deliveries++;
       sharedPid = undefined;
-      const args = [...sandboxArgs, ...command(prompt, { continuation })];
       if (sharedSandbox) args.unshift("--info-fd", "3");
       const [executable, executableArgs] = sharedSandbox
         ? sharedSandbox.joinCommand(args)

@@ -47,8 +47,10 @@ export async function resolveDiracParticipantProfile(config) {
 }
 
 /** Arguments of one unattended Dirac delivery inside the sandbox. A continuation
- * resumes the most recent task of the workspace from the participant's Dirac home. */
-export function diracCommand(config, prompt, { continuation = false } = {}) {
+ * resumes the task of the previous delivery by its id: Dirac's `--continue` takes no
+ * prompt, and `--taskId` does. */
+export function diracCommand(config, prompt, { continuation = false, session } = {}) {
+  assert.ok(!continuation || session, "A Dirac continuation needs the earlier task id");
   const slash = config.model.indexOf("/");
   return [
     "/usr/bin/node",
@@ -64,7 +66,7 @@ export function diracCommand(config, prompt, { continuation = false } = {}) {
     "--reasoning-effort",
     config.thinking,
     ...DIRAC_TOOL_ARGS[config.harness],
-    ...(continuation ? ["--continue"] : []),
+    ...(continuation ? ["--taskId", String(session)] : []),
     prompt,
   ];
 }

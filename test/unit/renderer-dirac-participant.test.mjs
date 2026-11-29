@@ -20,6 +20,17 @@ const config = (runtime, extra = {}) => ({
   ...extra,
 });
 
+test("a later Dirac delivery resumes the earlier task by id with the new prompt", () => {
+  const first = diracCommand(config("/unused"), "Rename a.");
+  assert.ok(!first.includes("--taskId"));
+  const later = diracCommand(config("/unused"), "Rename b.", { continuation: true, session: "17" });
+  assert.deepEqual(later.slice(-3), ["--taskId", "17", "Rename b."]);
+  assert.ok(!later.includes("--continue"));
+  assert.throws(() => diracCommand(config("/unused"), "Rename b.", { continuation: true }), {
+    code: "ERR_ASSERTION",
+  });
+});
+
 // The shapes of a real `dirac --yolo --json` run: repeated records per id, a rejected
 // call without a card, a read and an edit card, usage on finished requests.
 const request = (id, ts, text, tokensIn) => ({
