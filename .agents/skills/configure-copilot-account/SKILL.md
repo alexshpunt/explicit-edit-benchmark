@@ -56,8 +56,11 @@ The plan gives a login instead of a key, so it is fronted by a local bridge and 
 node scripts/export-subscription-credentials.mjs                 # snapshot from Pi, no second login
 export CODEX_HOME="$HOME/.local/share/explicit-edit-benchmark/subscription/codex"
 CODEX_HOME="$CODEX_HOME" vekil --host 127.0.0.1 --port 1337 --providers-config providers.json --log-level warn
-node scripts/wire-bridge.mjs --upstream http://127.0.0.1:1337 --port 1339 --log .tmp/wire.jsonl
+node scripts/wire-bridge.mjs --upstream http://127.0.0.1:1337 --port 1339 --log .tmp/wire.jsonl --system-instructions
 ```
+
+Keep `--system-instructions` for a ChatGPT subscription: it refuses Copilot's `system` input items
+with "System messages are not allowed", and the flag moves their text into `instructions`.
 
 Then use `examples/openai-subscription.example.json` as the provider file with any non-empty key in
 the env file: the OAuth session authenticates, the key only satisfies the CLI. The bridge must stay

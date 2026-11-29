@@ -1,7 +1,11 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
 import http from "node:http";
-import { createWireBridge, responseCompletionStream } from "../../scripts/wire-bridge.mjs";
+import {
+  createWireBridge,
+  responseCompletionStream,
+  systemToInstructions,
+} from "../../scripts/wire-bridge.mjs";
 
 /** Collect the JSON payloads of a Responses stream, so a test can read what a client would get. */
 async function streamedEvents(source) {
@@ -84,6 +88,104 @@ await test("the bridge fixes the SSE content type, keeps JSON errors, and forwar
       new Promise((resolve) => bridge.close(resolve)),
       new Promise((resolve) => upstream.close(resolve)),
     ]);
+  }
+});
+
+await test("a dropped event type goes whole, and every other event stays byte for byte", async () => {
+  const kept = 'event: response.created\ndata: {"type":"response.created"}\n\n';
+  const metadata = 'event: response.metadata\ndata: {"type":"response.metadata","x":1}\n\n';
+  const done = 'data: {"type":"response.completed","response":{"output":[{"id":"a"}]}}\n\n';
+  const transform = responseCompletionStream({ dropEvents: ["response.metadata"] });
+  const chunks = [];
+  transform.on("data", (chunk) => chunks.push(chunk));
+  const ended = new Promise((resolve) => transform.on("end", resolve));
+  for (const byte of Buffer.from(kept + metadata + done)) transform.write(Buffer.from([byte]));
+  transform.end();
+  await ended;
+  assert.equal(Buffer.concat(chunks).toString(), kept + done);
+});
+
+await test("system items move into instructions word for word, and other input stays", () => {
+  const user = { role: "user", content: [{ type: "input_text", text: "Edit main.cpp" }] };
+  const moved = systemToInstructions({
+    model: "m",
+    instructions: "First",
+    input: [
+      {
+        role: "system",
+        content: [
+          { type: "input_text", text: "Tools: «read»" },
+          { type: "input_text", text: "Be exact" },
+        ],
+      },
+      user,
+      { role: "system", content: "Last" },
+    ],
+  });
+  assert.deepEqual(moved, {
+    model: "m",
+    instructions: "First\n\nTools: «read»\nBe exact\n\nLast",
+    input: [user],
+  });
+  const image = {
+    input: [{ role: "system", content: [{ type: "input_image", image_url: "data:" }] }],
+  };
+  assert.equal(systemToInstructions(image), image);
+  const plain = { input: [user] };
+  assert.equal(systemToInstructions(plain), plain);
+});
+
+await test("only an opted-in bridge moves system items, and only on Responses requests", async () => {
+  const seen = [];
+  const upstream = http.createServer((request, response) => {
+    let body = "";
+    request.on("data", (chunk) => (body += chunk));
+    request.on("end", () => {
+      seen.push([request.url, Number(request.headers["content-length"]), body]);
+      response.end("{}");
+    });
+  });
+  await new Promise((resolve) => upstream.listen(0, "127.0.0.1", resolve));
+  const bridges = [false, true].map((systemInstructions) =>
+    createWireBridge({
+      upstream: `http://127.0.0.1:${upstream.address().port}`,
+      systemInstructions,
+    }),
+  );
+  await Promise.all(
+    bridges.map((bridge) => new Promise((resolve) => bridge.listen(0, "127.0.0.1", resolve))),
+  );
+  const request = JSON.stringify({
+    input: [
+      { role: "system", content: "Системный" },
+      { role: "user", content: "hi" },
+    ],
+  });
+  try {
+    for (const [bridge, path] of [
+      [bridges[0], "/v1/responses"],
+      [bridges[1], "/v1/chat/completions"],
+      [bridges[1], "/v1/responses"],
+    ])
+      await fetch(`http://127.0.0.1:${bridge.address().port}${path}`, {
+        method: "POST",
+        body: request,
+      });
+    assert.deepEqual(seen.slice(0, 2), [
+      ["/v1/responses", Buffer.byteLength(request), request],
+      ["/v1/chat/completions", Buffer.byteLength(request), request],
+    ]);
+    const [, length, body] = seen[2];
+    assert.equal(length, Buffer.byteLength(body));
+    assert.deepEqual(JSON.parse(body), {
+      input: [{ role: "user", content: "hi" }],
+      instructions: "Системный",
+    });
+  } finally {
+    for (const server of [...bridges, upstream]) server.closeAllConnections();
+    await Promise.all(
+      [...bridges, upstream].map((server) => new Promise((resolve) => server.close(resolve))),
+    );
   }
 });
 

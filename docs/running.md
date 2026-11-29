@@ -173,8 +173,17 @@ assembles that final output. It forwards requests unchanged and rewrites no mode
 setting, or generated text:
 
 ```sh
-node scripts/wire-bridge.mjs --upstream http://127.0.0.1:1337 --port 1339 --log .tmp/wire.jsonl
+node scripts/wire-bridge.mjs --upstream http://127.0.0.1:1337 --port 1339 --log .tmp/wire.jsonl \
+  --system-instructions
 ```
+
+Two more repairs change the wire form, so they are opt-in. A ChatGPT subscription rejects `system`
+input items with "System messages are not allowed" and takes the system prompt only as
+`instructions`; `--system-instructions` moves that text there word for word. The same upstream
+also streams `response.metadata` events, which a translating bridge such as vekil's Anthropic
+endpoint rejects as unknown; `--drop-event response.metadata` leaves those events out. Claude Code
+reaches the subscription through such a chain: vekil's Anthropic endpoint, then a wire bridge with
+both flags, then the vekil that holds the session.
 
 `--log` writes one line per request with the path, model, reasoning setting, and stream flag. Keep
 it local: it holds no credentials and no prompt text, but it is still your traffic.
