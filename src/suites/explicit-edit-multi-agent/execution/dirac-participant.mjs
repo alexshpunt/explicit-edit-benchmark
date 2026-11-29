@@ -46,8 +46,9 @@ export async function resolveDiracParticipantProfile(config) {
   return { runtime, version: manifest.version };
 }
 
-/** Arguments of one unattended Dirac delivery inside the sandbox. */
-export function diracCommand(config, prompt) {
+/** Arguments of one unattended Dirac delivery inside the sandbox. A continuation
+ * resumes the most recent task of the workspace from the participant's Dirac home. */
+export function diracCommand(config, prompt, { continuation = false } = {}) {
   const slash = config.model.indexOf("/");
   return [
     "/usr/bin/node",
@@ -63,6 +64,7 @@ export function diracCommand(config, prompt) {
     "--reasoning-effort",
     config.thinking,
     ...DIRAC_TOOL_ARGS[config.harness],
+    ...(continuation ? ["--continue"] : []),
     prompt,
   ];
 }
@@ -264,14 +266,15 @@ export function diracNormalizer() {
 }
 
 /** One Dirac participant in the same sandbox as native Pi participants. Each delivery
- * runs one `dirac --yolo --json` process with its own Dirac home. Native records go to
+ * runs one `dirac --yolo --json` process with its own Dirac home; a later one continues
+ * the task. Native records go to
  * `<eventsFile without .jsonl>-native.jsonl`; Pi-shaped events go to eventsFile.
  */
 export async function startDiracParticipant(
   workspace,
   stateDirectory,
   config,
-  { eventsFile, signal, sharedSandbox, onProviderFailure } = {},
+  { eventsFile, signal, sharedSandbox, onProviderFailure, onEvent } = {},
 ) {
   signal?.throwIfAborted();
   const { runtime, version } = await resolveDiracParticipantProfile(config);
@@ -301,12 +304,14 @@ export async function startDiracParticipant(
     version,
     config,
     sandboxArgs,
-    command: (prompt) => diracCommand(config, prompt),
+    command: (prompt, options) => diracCommand(config, prompt, options),
     normalize,
     finish,
     sharedSandbox,
     eventsFile,
     nativeFile: eventsFile?.replace(/\.jsonl$/, "") + "-native.jsonl",
     onProviderFailure,
+    onEvent,
+    continues: true,
   });
 }

@@ -50,12 +50,14 @@ export async function resolveOmpParticipantProfile(config) {
 
 /** Arguments of one non-interactive Oh My Pi delivery inside the sandbox. The
  * no-Bash harness adds its settings overlay and the shell guard extension, which
- * `--no-extensions` keeps because it is named explicitly. */
-export function ompCommand(config, prompt) {
+ * `--no-extensions` keeps because it is named explicitly. A continuation resumes the
+ * participant's previous session. */
+export function ompCommand(config, prompt, { continuation = false } = {}) {
   const noBash = config.harness === OMP_NO_BASH_HARNESS;
   return [
     `/runtime/${BUN}`,
     `/runtime/${PACKAGE}/dist/cli.js`,
+    ...(continuation ? ["--continue"] : []),
     "--model",
     config.model,
     "--thinking",
@@ -76,14 +78,15 @@ export function ompCommand(config, prompt) {
 }
 
 /** One Oh My Pi participant in the same sandbox as native Pi participants. Each
- * delivery runs one `omp --mode json -p` process. Its events already have Pi's shape
- * (`message_end`, `tool_execution_*`) and go to eventsFile unchanged.
+ * delivery runs one `omp --mode json -p` process; a later one continues the session.
+ * Its events already have Pi's shape (`message_end`, `tool_execution_*`) and go to
+ * eventsFile unchanged.
  */
 export async function startOmpParticipant(
   workspace,
   stateDirectory,
   config,
-  { eventsFile, signal, sharedSandbox, onProviderFailure } = {},
+  { eventsFile, signal, sharedSandbox, onProviderFailure, onEvent } = {},
 ) {
   signal?.throwIfAborted();
   const { runtime, version } = await resolveOmpParticipantProfile(config);
@@ -123,9 +126,11 @@ export async function startOmpParticipant(
     version,
     config,
     sandboxArgs,
-    command: (prompt) => ompCommand(config, prompt),
+    command: (prompt, options) => ompCommand(config, prompt, options),
     sharedSandbox,
     eventsFile,
     onProviderFailure,
+    onEvent,
+    continues: true,
   });
 }

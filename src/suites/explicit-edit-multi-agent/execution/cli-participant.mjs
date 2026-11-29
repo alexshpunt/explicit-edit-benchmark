@@ -10,12 +10,17 @@ import { killProcesses, participantTree, readProcessTable } from "./shared-sandb
 const TRANSIENT = new Set(["message_update", "tool_stream_update", "tool_execution_update"]);
 
 /** One non-interactive agent CLI process per delivery, in a participant sandbox.
- * `sandboxArgs` are the Bubblewrap arguments up to the command; `command(prompt)`
- * returns the command inside the sandbox. `normalize(record)` turns one parsed stdout
- * record into Pi-shaped events (`message_end`, `tool_execution_*`, `agent_end`), so
- * usage and telemetry are counted as for native Pi; the identity function keeps a
- * stream that already has that shape. With `nativeFile`, raw stdout lines are kept too.
- * A participant runs one delivery, as the mixed probe's per-delivery lifecycle does.
+ * `sandboxArgs` are the Bubblewrap arguments up to the command; `command(prompt,
+ * { continuation })` returns the command inside the sandbox. `normalize(record)` turns
+ * one parsed stdout record into Pi-shaped events (`message_end`, `tool_execution_*`,
+ * `agent_end`), so usage and telemetry are counted as for native Pi; the identity
+ * function keeps a stream that already has that shape. With `nativeFile`, raw stdout
+ * lines are kept too. `onEvent(event)` observes each event as it arrives.
+ * Without `continues`, a participant runs one delivery, as the per-delivery lifecycle
+ * does. With it, the participant stays open after a delivery, and each later delivery
+ * starts a process with `continuation: true`, which resumes the CLI's saved session
+ * from the participant's own state, so an agent that keeps its session across tasks
+ * remembers them as a native Pi agent does.
  */
 export function cliParticipant({
   name,
@@ -29,16 +34,22 @@ export function cliParticipant({
   eventsFile,
   nativeFile,
   onProviderFailure,
+  onEvent,
+  continues = false,
 }) {
   const events = [];
   let child;
   let exited = Promise.resolve();
   let sharedPid;
-  let used = false;
+  let deliveries = 0;
+  let running = false;
   let closed = false;
   const trace = (event) => {
     if (!TRANSIENT.has(event.type)) events.push(event);
     if (eventsFile) appendFileSync(eventsFile, JSON.stringify(event) + "\n", { mode: 0o600 });
+    try {
+      onEvent?.(event);
+    } catch {}
   };
   const ownProcesses = () =>
     sharedPid === undefined ? [] : participantTree(readProcessTable(), sharedPid);
@@ -69,10 +80,14 @@ export function cliParticipant({
     close: stop,
     terminate: stop,
     async execute(prompt, { signal: deliverySignal } = {}) {
-      assert.ok(!used, `A ${name} participant runs one delivery`);
+      assert.ok(continues || deliveries === 0, `A ${name} participant runs one delivery`);
       assert.ok(!closed, `${name} participant is closed`);
-      used = true;
-      const args = [...sandboxArgs, ...command(prompt)];
+      assert.ok(!running, `A ${name} participant runs one delivery at a time`);
+      running = true;
+      const continuation = deliveries > 0;
+      deliveries++;
+      sharedPid = undefined;
+      const args = [...sandboxArgs, ...command(prompt, { continuation })];
       if (sharedSandbox) args.unshift("--info-fd", "3");
       const [executable, executableArgs] = sharedSandbox
         ? sharedSandbox.joinCommand(args)
@@ -192,7 +207,8 @@ export function cliParticipant({
       } finally {
         deliverySignal?.removeEventListener("abort", abort);
         if (sharedSandbox) killProcesses(ownProcesses());
-        closed = true;
+        running = false;
+        if (!continues) closed = true;
       }
     },
   };

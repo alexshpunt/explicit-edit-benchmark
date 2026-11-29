@@ -7,8 +7,41 @@ import { admitProviderDelivery, createProviderRecovery } from "./provider-recove
 import { executeChunkDelivery } from "./chunk-delivery-deadline.mjs";
 import { isOmpParticipant, startOmpParticipant } from "./omp-participant.mjs";
 import { isDiracParticipant, startDiracParticipant } from "./dirac-participant.mjs";
+import {
+  isAdapterParticipant,
+  resolveAdapterParticipant,
+  startAdapterParticipant,
+} from "./adapter-participant.mjs";
 
 export const CHUNK_PROVIDER_RETRY_LIMIT = 3;
+
+/** The harness, model and thinking level a participant config runs, for a run's
+ * identity; an adapter participant names its version and transport too. */
+export async function participantIdentity(config) {
+  if (!isAdapterParticipant(config))
+    return {
+      harness: config.harness ?? "baseline-agent",
+      model: config.model,
+      thinking: config.thinking ?? null,
+    };
+  const { identity, version } = await resolveAdapterParticipant(config);
+  return {
+    harness: identity.harness,
+    model: identity.model,
+    thinking: identity.thinking ?? null,
+    harnessVersion: version,
+    transport: identity.transport,
+  };
+}
+
+const cliStarter = (config) =>
+  isOmpParticipant(config)
+    ? startOmpParticipant
+    : isDiracParticipant(config)
+      ? startDiracParticipant
+      : isAdapterParticipant(config)
+        ? startAdapterParticipant
+        : undefined;
 
 /** Isolated native Pi participants for chunk teams. Provider cooldown happens before
  * the delivery deadline starts; the general instructions precede a session's first
@@ -36,7 +69,7 @@ export function chunkModelDrivers(
       }),
   });
   return {
-    observesEvents: !isOmpParticipant(config) && !isDiracParticipant(config),
+    observesEvents: true,
     usage: (driver) => finalizedUsage(driver.events),
     /** Forget a closed participant, so that its event trace can be freed; cleanup
      * still clears its retained credentials.
@@ -51,14 +84,15 @@ export function chunkModelDrivers(
       states.set(state, null);
       retries.set(session, 0);
       const sandbox = sharedSandbox ? await sharedSandbox() : undefined;
-      if (isOmpParticipant(config) || isDiracParticipant(config)) {
+      const start = cliStarter(config);
+      if (start) {
         // One process per delivery; native Pi's recovery protocol does not apply.
-        const start = isOmpParticipant(config) ? startOmpParticipant : startDiracParticipant;
         const driver = await start(workspace, state, config, {
           signal,
           eventsFile: state + "-events.jsonl",
           sharedSandbox: sandbox,
           onProviderFailure: (error) => recovery.stop(error),
+          onEvent: onEvent && ((event) => onEvent(session, event)),
         });
         states.set(state, driver);
         return driver;
@@ -100,6 +134,9 @@ export function chunkModelDrivers(
           ["pi", ["auth.json", "models.json"]],
           ["omp", ["agent.db", "agent.db-wal", "agent.db-shm"]],
           ["dirac/data", ["secrets.json"]],
+          ["codex", ["auth.json"]],
+          ["data/opencode", ["auth.json"]],
+          ["home/.copilot", ["config.json"]],
         ]) {
           const directory = path.join(state, subdirectory);
           const entry = await lstat(directory).catch((error) => {

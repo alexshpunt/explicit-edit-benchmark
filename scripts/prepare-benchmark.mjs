@@ -274,6 +274,13 @@ function canonicalIdentity({
     },
   };
 }
+/** Major version of an OpenCode `--version` line, such as `1.18.29` or `opencode v2.4.2`;
+ * 1 when the line names none. */
+export function openCodeMajor(version) {
+  const match = /(\d+)\.\d+\.\d+/.exec(String(version ?? ""));
+  return match ? Number(match[1]) : 1;
+}
+
 /** Build a native CLI adapter. Credentials are supplied explicitly and stay local. */
 export function makeAdapter({
   harness,
@@ -392,21 +399,37 @@ export function makeAdapter({
     case "opencode-default": {
       const route = provider ? resolveProviderRoute(provider, "completions", env) : undefined;
       const selectedModel = route ? `${route.id}/${model}` : model;
+      const variant = !route || provider.opencodeReasoningVariant;
+      // OpenCode 2 drops --pure, --dangerously-skip-permissions and --variant: it takes
+      // --auto, a private server with --standalone, and the variant after `#` in the model.
+      const args =
+        openCodeMajor(version) >= 2
+          ? [
+              "run",
+              "--standalone",
+              "--auto",
+              "--model",
+              variant ? `${selectedModel}#${thinking}` : selectedModel,
+              "--format",
+              "json",
+              "{prompt}",
+            ]
+          : [
+              "run",
+              "--pure",
+              "--dangerously-skip-permissions",
+              "--model",
+              selectedModel,
+              ...(variant ? ["--variant", thinking] : []),
+              "--format",
+              "json",
+              "{prompt}",
+            ];
       return {
         ...base,
         model: selectedModel,
         ...(route ? { transport: provider.transport ?? "direct-completions" } : {}),
-        args: [
-          "run",
-          "--pure",
-          "--dangerously-skip-permissions",
-          "--model",
-          selectedModel,
-          ...(route && !provider.opencodeReasoningVariant ? [] : ["--variant", thinking]),
-          "--format",
-          "json",
-          "{prompt}",
-        ],
+        args,
         env: {
           ...env,
           XDG_DATA_HOME: "/state/data",

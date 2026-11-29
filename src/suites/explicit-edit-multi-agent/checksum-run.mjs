@@ -6,7 +6,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
-import { chunkModelDrivers } from "./execution/chunk-model-drivers.mjs";
+import { chunkModelDrivers, participantIdentity } from "./execution/chunk-model-drivers.mjs";
 import { runAgentQueue } from "./execution/fresh-agent-queue.mjs";
 import { restoringSourceIdentity } from "./execution/restoring-identity.mjs";
 import { startSharedSandbox } from "./execution/shared-sandbox.mjs";
@@ -134,9 +134,7 @@ export async function runChecksumIsolated(
     seed,
     counts: project.counts,
     source,
-    harness: config.harness ?? "baseline-agent",
-    model: config.model,
-    thinking: config.thinking ?? null,
+    ...(await participantIdentity(config)),
     agents,
     deadlineSeconds: CHECKSUM_DELIVERY_DEADLINE_MS / 1000,
   };
@@ -806,9 +804,7 @@ export async function runChecksumShared(
     seed,
     counts: project.counts,
     source,
-    harness: config.harness ?? "baseline-agent",
-    model: config.model,
-    thinking: config.thinking ?? null,
+    ...(await participantIdentity(config)),
     agents: team,
     // Agents take tasks from one queue as they finish, and keep their sessions.
     schedule: "persistent-pool",
