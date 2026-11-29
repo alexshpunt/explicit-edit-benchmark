@@ -76,7 +76,7 @@ test("the full preset takes every cluster but the excluded ones and hard a part"
   assert.deepEqual(
     Object.values(CHECKSUM_PRESETS).map(({ perVariant, lines }) => ({ perVariant, lines })),
     [
-      { perVariant: 3, lines: 50000 },
+      { perVariant: 3, lines: 10900 },
       { perVariant: 3, lines: 14300 },
     ],
   );

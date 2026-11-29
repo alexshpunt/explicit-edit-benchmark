@@ -100,13 +100,13 @@ export const CHECKSUM_PRESETS = Object.freeze({
       .filter((cluster) => !CHECKSUM_EXCLUDED_CLUSTERS.includes(cluster))
       .join(""),
     perVariant: 3,
-    lines: 50000,
+    // Both presets hold about 20,000 lines: 25 Agent IDE agents needed about 660 MB
+    // each on 58,000 lines, more than a 16 GB machine has.
+    lines: 10900,
   }),
   hard: Object.freeze({
     clusters: "BHIJKLNOVWXefhijmnopqrstvyz1",
     perVariant: 3,
-    // About 20,000 lines: 25 Agent IDE agents needed about 660 MB each on 58,000
-    // lines, more than a 16 GB machine has.
     lines: 14300,
   }),
 });
