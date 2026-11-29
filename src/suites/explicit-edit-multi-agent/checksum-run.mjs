@@ -73,6 +73,20 @@ export const CHECKSUM_MAIN_END = "  std::cout << total << '\\n';\n  return 0;\n}
  */
 export const PROJECT_FILE_ENCODING = "latin1";
 
+/** Sum the agents' token usage. A count that one agent did not report, such as
+ * Copilot's tokens or a CLI's cost, is unknown for the run: null, not zero.
+ */
+export function totalUsage(entries) {
+  return Object.fromEntries(
+    ["input", "output", "cacheRead", "cost"].map((key) => [
+      key,
+      entries.every((entry) => Number.isFinite(entry?.[key]))
+        ? entries.reduce((sum, entry) => sum + entry[key], 0)
+        : null,
+    ]),
+  );
+}
+
 /** Write files beside main.cpp, by name, byte for byte; a null file is one that does
  * not exist yet.
  */
@@ -268,9 +282,7 @@ export async function runChecksumIsolated(
       extraFiles,
     });
   }
-  const usage = { input: 0, output: 0, cacheRead: 0, cost: 0 };
-  for (const row of tasks)
-    for (const key of Object.keys(usage)) usage[key] += row.usage?.[key] ?? 0;
+  const usage = totalUsage(tasks.map((row) => row.usage));
   const passed = tasks.filter((row) => row.exact && row.extraFiles.length === 0).length;
   const summary = {
     version: CHECKSUM_RUN_VERSION,
@@ -981,8 +993,7 @@ export async function runChecksumShared(
   const files = (await readdir(workspace)).sort();
   const grade = gradeSharedChecksum(project, main, own);
   const run = await buildAndRun(path.join(output, "build"), main, signal, own);
-  const total = { input: 0, output: 0, cacheRead: 0, cost: 0 };
-  for (const entry of usage) for (const key of Object.keys(total)) total[key] += entry?.[key] ?? 0;
+  const total = totalUsage(usage);
   const byId = new Map(grade.tasks.map((task) => [task.id, task]));
   const summary = {
     version: CHECKSUM_SHARED_VERSION,

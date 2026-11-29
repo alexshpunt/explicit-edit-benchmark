@@ -13,6 +13,7 @@ import {
 } from "../../src/suites/explicit-edit-multi-agent/execution/adapter-participant.mjs";
 import { participantIdentity } from "../../src/suites/explicit-edit-multi-agent/execution/chunk-model-drivers.mjs";
 import { finalizedUsage } from "../../src/suites/explicit-edit-multi-agent/execution/pi-baseline.mjs";
+import { totalUsage } from "../../src/suites/explicit-edit-multi-agent/checksum-run.mjs";
 
 const run = (kind, records, code = 0) => {
   const { normalize, finish } = adapterNormalizer(kind);
@@ -206,6 +207,19 @@ test("a later delivery resumes the CLI's own session", () => {
   assert.ok(first.includes("--strict-mcp-config"));
   assert.equal(adapterCommand(claude, prompt, { continuation: true })[1], "--continue");
   assert.equal(claude.env.DISABLE_AUTOUPDATER, "1");
+});
+
+test("a run's usage is unknown wherever one agent's count is", () => {
+  const known = { input: 1, output: 2, cacheRead: 3, cost: 0 };
+  assert.deepEqual(totalUsage([known, known]), { input: 2, output: 4, cacheRead: 6, cost: 0 });
+  assert.deepEqual(totalUsage([known, { ...known, cost: null }, null]), {
+    input: null,
+    output: null,
+    cacheRead: null,
+    cost: null,
+  });
+  assert.equal(totalUsage([known, { ...known, cost: null }]).cost, null);
+  assert.equal(totalUsage([known, { ...known, cost: null }]).input, 2);
 });
 
 async function preparedAdapter(t, adapter) {
