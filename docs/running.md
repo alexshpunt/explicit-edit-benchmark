@@ -185,8 +185,10 @@ endpoint rejects as unknown; `--drop-event response.metadata` leaves those event
 reaches the subscription through such a chain: vekil's Anthropic endpoint, then a wire bridge with
 both flags, then the vekil that holds the session.
 
-`--log` writes one line per request with the path, model, reasoning setting, and stream flag. Keep
-it local: it holds no credentials and no prompt text, but it is still your traffic.
+`--log` writes one line per request with the path, model, reasoning setting, and stream flag, and
+one line with the token usage of each completed response; Copilot reports no usage of its own, so
+this is where its token count is. Keep it local: it holds no credentials and no prompt text, but
+it is still your traffic.
 
 **4. Point the benchmark at the bridge and run it:**
 

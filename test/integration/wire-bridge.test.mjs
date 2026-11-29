@@ -105,6 +105,20 @@ await test("a dropped event type goes whole, and every other event stays byte fo
   assert.equal(Buffer.concat(chunks).toString(), kept + done);
 });
 
+await test("the usage of a completed response is reported once", async () => {
+  const usage = { input_tokens: 9, output_tokens: 2 };
+  const reported = [];
+  const transform = responseCompletionStream({ onUsage: (value) => reported.push(value) });
+  transform.resume();
+  const ended = new Promise((resolve) => transform.on("end", resolve));
+  transform.end(
+    'data: {"type":"response.created"}\n\n' +
+      `data: ${JSON.stringify({ type: "response.completed", response: { output: [], usage } })}\n\n`,
+  );
+  await ended;
+  assert.deepEqual(reported, [usage]);
+});
+
 await test("system items move into instructions word for word, and other input stays", () => {
   const user = { role: "user", content: [{ type: "input_text", text: "Edit main.cpp" }] };
   const moved = systemToInstructions({

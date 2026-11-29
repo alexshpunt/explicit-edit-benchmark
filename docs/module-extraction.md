@@ -182,8 +182,12 @@ Agents are native Pi by default: the participant config's `harness` selects Bash
 only (`baseline-agent`), Pi Agent IDE, or Pi with the published
 `pi-hashline-edit-pro` extension at its default settings
 (`"harness": "pi-hashline-edit-pro"`, with the package installed in the runtime next
-to Pi). Two other agent CLIs run as participants too. Each delivery runs one process
-in the same sandbox as a Pi agent, with the agent's own system prompt and tools:
+to Pi). Other agent CLIs run as participants too. Each delivery runs one process
+in the same sandbox as a Pi agent, with the agent's own system prompt and tools. A
+later delivery to the same agent, as in a shared checksum run, resumes the CLI's
+saved session from the participant's own state with the continuation flag that CLI
+documents (`--continue`, or `exec resume --last` for Codex), so the agent remembers
+its earlier tasks:
 
 - `"harness": "oh-my-pi-default"` runs `omp --mode json -p` without extensions,
   skills or rules. The runtime's `node_modules` holds `@oh-my-pi/pi-coding-agent`
@@ -191,10 +195,29 @@ in the same sandbox as a Pi agent, with the agent's own system prompt and tools:
 - `"harness": "dirac-default"` runs `dirac --yolo --json`. The runtime's
   `node_modules` holds `dirac-cli`; `authFile` is a Dirac `secrets.json`, copied to
   the participant's own Dirac home; `thinking` is Dirac's reasoning effort.
+- `{ "adapter": "PREPARED_JSON" }` runs Codex CLI, GitHub Copilot CLI or OpenCode
+  with the adapter the original benchmark uses: the file that
+  `scripts/prepare-benchmark.mjs --output` writes for `codex-cli-default`,
+  `github-copilot-cli-default` or `opencode-default`, with its flags, environment,
+  credential seed and provider route. `"profile"` picks one when the file holds
+  several. The adapter's one runtime directory becomes `/runtime`. OpenCode 2 gets
+  its own flags (`--standalone --auto`, the variant after `#` in the model).
+- `"harness": "claude-code-default"` runs Claude Code in print mode with
+  `stream-json` output, every tool allowed and no user settings or MCP servers. The
+  runtime's `node_modules` holds `@anthropic-ai/claude-code`; `model` is
+  provider/model, of which Claude Code gets the model; `thinking` is its effort;
+  `envFile` is a JSON object with `ANTHROPIC_BASE_URL` and `ANTHROPIC_API_KEY`. A
+  model outside Anthropic is reached through a translating bridge, such as vekil's
+  Anthropic endpoint in front of `scripts/wire-bridge.mjs` (see `docs/running.md`).
 
-Each of these harnesses also has a variant without a shell, so a run measures the
-editing tools alone. Tools that run JavaScript (Codemode, Oh My Pi's eval) stay, but
-without commands or processes:
+The adapter and Claude Code participants turn their CLI's JSON output into the
+Pi-shaped events the other participants report: tool calls, assistant text and
+each request's or turn's token usage. Copilot reports no token usage, so its usage
+stays unknown.
+
+Pi Agent IDE, pi-hashline-edit-pro, Oh My Pi and Dirac also have a variant without a
+shell, so a run measures the editing tools alone. Tools that run JavaScript
+(Codemode, Oh My Pi's eval) stay, but without commands or processes:
 
 - `pi-agent-ide-codemode-no-bash` removes Bash; Codemode can call only the IDE tools.
 - `pi-hashline-edit-pro-no-bash` removes Pi's built-in Bash (`--tools -bash`). The

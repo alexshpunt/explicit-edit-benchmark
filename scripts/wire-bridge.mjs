@@ -27,14 +27,16 @@ import { parseArgs } from "node:util";
  * connection phase is bounded. Wait for the first token is not bounded: a model may think for a
  * long time before it streams, and cutting that off would corrupt a valid run.
  *
- * `--log` appends one line per request with the path, model, reasoning setting and stream flag.
- * It never writes headers, prompts, or generated text.
+ * `--log` appends one line per request with the path, model, reasoning setting and stream flag,
+ * and one with the token usage of each completed response, so a client that reports no usage,
+ * such as Copilot, still has a count. It never writes headers, prompts, or generated text.
  */
 
 /** Reconstruct the final Responses output from completed streamed items when omitted upstream.
  * `dropEvents` names stream event types to leave out whole, `event:` and `data:` lines together.
+ * `onUsage(usage)` receives the token usage of the final `response.completed` event.
  */
-export function responseCompletionStream({ dropEvents = [] } = {}) {
+export function responseCompletionStream({ dropEvents = [], onUsage } = {}) {
   const dropped = new Set(dropEvents);
   let pending = "";
   let block = [];
@@ -45,6 +47,8 @@ export function responseCompletionStream({ dropEvents = [] } = {}) {
     try {
       const event = JSON.parse(line.slice(6));
       if (event.type === "response.output_item.done") items.set(event.output_index, event.item);
+      if (event.type === "response.completed" && event.response?.usage)
+        onUsage?.(event.response.usage);
       if (
         event.type === "response.completed" &&
         event.response &&
@@ -180,7 +184,27 @@ export function createWireBridge({
         },
         (incoming) => {
           let sent = false;
-          const normalized = responseCompletionStream({ dropEvents });
+          const normalized = responseCompletionStream({
+            dropEvents,
+            onUsage: (usage) => {
+              if (!logFile) return;
+              try {
+                appendFileSync(
+                  logFile,
+                  JSON.stringify({
+                    timestamp: Date.now(),
+                    path: request.url,
+                    usage: {
+                      input_tokens: usage.input_tokens,
+                      cached_tokens: usage.input_tokens_details?.cached_tokens,
+                      output_tokens: usage.output_tokens,
+                      reasoning_tokens: usage.output_tokens_details?.reasoning_tokens,
+                    },
+                  }) + "\n",
+                );
+              } catch {}
+            },
+          });
           normalized.pipe(response);
           const pending = [];
           const send = () => {
