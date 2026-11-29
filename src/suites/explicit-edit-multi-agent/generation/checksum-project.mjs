@@ -82,7 +82,13 @@ export const CHECKSUM_PROJECT_DEFAULTS = Object.freeze({
   // The least number of lines of the start main.cpp; 0 adds no extra functions.
   lines: 0,
 });
-/** Named project settings for runs. `full` takes every cluster. `hard` takes the
+/** Clusters that no preset takes. An a edit keeps a Latin-1 byte in a file beside
+ * main.cpp: it tests whether a harness can write bytes outside UTF-8 at all, not how
+ * well it edits, and a harness without that ability fails every a trap.
+ */
+export const CHECKSUM_EXCLUDED_CLUSTERS = "a";
+/** Named project settings for runs. `full` takes every cluster but the excluded ones.
+ * `hard` takes the
  * clusters whose traps failed at least twice alone across Bash and Agent IDE with
  * Terra and Luna on seed 42 of the full set, and those whose traps a Bash crowd lost
  * at least twice more than alone (f, j, L); each other cluster lost at most one of
@@ -90,12 +96,14 @@ export const CHECKSUM_PROJECT_DEFAULTS = Object.freeze({
  */
 export const CHECKSUM_PRESETS = Object.freeze({
   full: Object.freeze({
-    clusters: Object.keys(CHECKSUM_CLUSTERS).join(""),
+    clusters: Object.keys(CHECKSUM_CLUSTERS)
+      .filter((cluster) => !CHECKSUM_EXCLUDED_CLUSTERS.includes(cluster))
+      .join(""),
     perVariant: 3,
     lines: 50000,
   }),
   hard: Object.freeze({
-    clusters: "BHIJKLNOVWXaefhijmnopqrstvyz1",
+    clusters: "BHIJKLNOVWXefhijmnopqrstvyz1",
     perVariant: 3,
     // About 20,000 lines: 25 Agent IDE agents needed about 660 MB each on 58,000
     // lines, more than a 16 GB machine has.

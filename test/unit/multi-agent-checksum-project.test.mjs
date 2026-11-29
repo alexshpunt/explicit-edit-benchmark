@@ -7,6 +7,7 @@ import test from "node:test";
 import { promisify } from "node:util";
 import {
   CHECKSUM_CLUSTERS,
+  CHECKSUM_EXCLUDED_CLUSTERS,
   CHECKSUM_PRESETS,
   CHECKSUM_PROJECT_DEFAULTS,
   classText,
@@ -62,8 +63,11 @@ async function output(root, name, source, signal, files = {}) {
   return stdout;
 }
 
-test("the full preset takes every cluster and the hard preset a part of them", () => {
-  const all = Object.keys(CHECKSUM_CLUSTERS).sort();
+test("the full preset takes every cluster but the excluded ones and hard a part", () => {
+  const all = Object.keys(CHECKSUM_CLUSTERS)
+    .filter((cluster) => !CHECKSUM_EXCLUDED_CLUSTERS.includes(cluster))
+    .sort();
+  assert.equal(all.length, Object.keys(CHECKSUM_CLUSTERS).length - 1);
   assert.deepEqual(CHECKSUM_PRESETS.full.clusters.split("").sort(), all);
   const hard = CHECKSUM_PRESETS.hard.clusters.split("");
   assert.equal(new Set(hard).size, hard.length);
