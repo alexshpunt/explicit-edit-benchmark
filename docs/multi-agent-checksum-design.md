@@ -1020,9 +1020,9 @@ eight agents at once:
 | Harness and model | Precision | Resilience | Overall | Integrity  | Final           |
 | ----------------- | --------- | ---------- | ------- | ---------- | --------------- |
 | Agent IDE, Terra  | 97.9%     | 98.4%      | 96.4%   | 98.0% (4)  | 94.4% (185/196) |
-| Agent IDE, Luna   | 79.7%     | 90.8%      | 72.4%   | 89.7% (22) | 65.0% (139/214) |
+| Agent IDE, Luna   | 79.7%     | 83.0%      | 66.1%   | 89.7% (22) | 59.3% (127/214) |
 | Bash, Terra       | 81.8%     | 91.7%      | 75.0%   | 86.9% (29) | 65.2% (144/221) |
-| Bash, Luna        | 90.1%     | 85.5%      | 77.1%   | 88.9% (24) | 68.5% (148/216) |
+| Bash, Luna        | 90.1%     | 82.7%      | 74.5%   | 88.9% (24) | 66.2% (143/216) |
 
 The 25 Agent IDE agents of a shared run peaked at 10.7 GB with the runner and
 clangd. Precision alone stays within a point of the 58,000-line runs of the
@@ -1031,10 +1031,16 @@ Luna, so the smaller file keeps the difficulty. Both modes of the four
 combinations cost $4.41 and took 25 minutes; each shared run took 1 to 3
 minutes.
 
-Agent IDE with Luna passed 18 edits more in the crowd than alone: 32 of its
-edits failed alone, most by touching other text, and passed in the crowd. Those
-checked, such as edit 7, moved a function right but left two empty lines where
-it stood, the deletion of the twenty-second round. The isolated grade compares
-the whole file byte for byte; the shared grade compares paragraphs and does not
-see how many empty lines stand between them, so the same mistake fails alone
-and passes in the crowd. The two grades should agree on empty lines.
+The first grade of these runs passed Agent IDE with Luna on 18 edits more in
+the crowd than alone. Some of them, such as edit 7, moved a function right but
+left two empty lines where it stood, the deletion of the twenty-second round.
+The isolated grade compares the whole file byte for byte and failed them; the
+shared grade compared paragraphs and did not see how many empty lines stood
+between them. The shared grade now also fails a single edit when extra empty
+lines stand between two paragraphs that its result puts side by side, and the
+table holds the runs graded again: 18 more crowd failures for Agent IDE with
+Luna and 5 for Bash with Luna; the final file of Agent IDE with Luna has 24
+places with extra empty lines. Agent IDE with Luna still passes 26 edits only in
+the crowd. The ten checked have clean seams in the crowd's file and differ
+alone: the crowd's agents, who keep their sessions for about eight tasks each,
+did them right.
