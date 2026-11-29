@@ -190,7 +190,8 @@ await test("explicit template arguments do not make a fixed-arity overload own a
 
 await test(
   "a string literal cannot select a dependent class-template reference overload",
-  { timeout: 30000 },
+  // About 8 seconds alone; under the full parallel suite it has needed more than 30.
+  { timeout: 120_000 },
   async (t) => {
     const input = `#include <array>
 #include <string>
