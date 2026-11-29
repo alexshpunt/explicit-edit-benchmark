@@ -631,8 +631,11 @@ function followInstruction(start, task) {
   let top = first;
   if (task.kind === "commented-delete") while (lines[top - 1].startsWith("//")) top--;
   const moved = lines.splice(top, first - top + length);
-  // A cut in the middle of a y definition leaves its rest behind.
-  if (!task.naive || task.cluster !== "y") assert.equal(lines.splice(top, 1)[0], "", task.id);
+  // A cut in the middle of a y definition leaves its rest behind; a cut at its end
+  // takes the empty line below it, as every other cut does.
+  if (task.naive && task.cluster === "y") {
+    if (lines[top] === "") lines.splice(top, 1);
+  } else assert.equal(lines.splice(top, 1)[0], "", task.id);
   // A naive mover of a q edit puts the definition at the first line that contains
   // the slot's text, before the rest of that line.
   if (task.kind === "move" && task.naive && task.cluster === "q") {
@@ -1107,6 +1110,39 @@ test("density puts the edits of one zone next to each other", () => {
       }
     }
   }
+});
+
+test("a move that leaves an extra empty line fails alone and in the crowd", () => {
+  const project = generateChecksumProject(7, { clusters: ALL });
+  const moves = project.tasks.filter((task) => task.kind === "move" && task.frame === undefined);
+  let judged = 0;
+  for (const task of moves) {
+    const start = project.start.split("\n\n");
+    const at = start.findIndex((block) =>
+      block.startsWith(`long long ${task.name}(long long value) {`),
+    );
+    const above = `${start[at - 1]}\n\n`;
+    if (project.expected.split(above).length !== 2) continue;
+    judged += 1;
+    for (const [label, seam] of [
+      ["one", `${start[at - 1]}\n\n\n`],
+      ["two", `${start[at - 1]}\n\n\n\n`],
+    ]) {
+      const candidate = project.expected.replace(above, seam);
+      const shared = gradeSharedChecksum(project, candidate, project.expectedFiles);
+      assert.equal(
+        shared.tasks.find(({ id }) => id === task.id).passed,
+        false,
+        `${task.id} ${label}`,
+      );
+      const alone = task.result.replace(above, seam);
+      assert.notEqual(
+        failureKind({ ...project, result: task.result, resultFiles: task.resultFiles }, alone),
+        undefined,
+      );
+    }
+  }
+  assert.ok(judged > 5, `${judged} moves judged`);
 });
 
 test("the shared grade credits finished tasks and names damaged definitions", () => {

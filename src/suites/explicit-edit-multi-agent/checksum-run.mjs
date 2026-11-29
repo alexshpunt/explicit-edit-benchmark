@@ -307,6 +307,25 @@ export function sharedPrompt(task) {
 
 /** The paragraphs of a main.cpp: prototypes, each definition or slot, and main. */
 const blocks = (text) => text.replace(/\n$/, "").split("\n\n");
+/** @type {WeakMap<object, [string, string][]>} */
+const seamCache = new WeakMap();
+/** @type {{ start: string, pairs: Set<string> } | undefined} */
+let startPairs;
+/** The seams of a task: pairs of paragraphs that stand side by side in its result
+ * but not in the start, each pair known by the first lines of its paragraphs.
+ */
+function seamsOf(start, task) {
+  const cached = seamCache.get(task);
+  if (cached) return cached;
+  const pairs = (list) => list.slice(0, -1).map((block, index) => [block, list[index + 1]]);
+  const key = (pair) => pair.map((block) => block.split("\n")[0]).join("\0");
+  if (startPairs?.start !== start)
+    startPairs = { start, pairs: new Set(pairs(blocks(start)).map(key)) };
+  const known = startPairs.pairs;
+  const seams = pairs(blocks(task.result)).filter((pair) => !known.has(key(pair)));
+  seamCache.set(task, seams);
+  return seams;
+}
 
 /** Why an isolated task failed: the provider or the deadline broke its delivery off,
  * main.cpp is gone, the kind that failureKind finds in its workspace, or files the
@@ -695,6 +714,37 @@ export function gradeSharedChecksum(project, candidate, files = {}, { ownOnly = 
       passed,
     });
   }
+  // The isolated grade compares bytes, so an edit fails there when it leaves an extra
+  // empty line where it took a paragraph out or put one in. The checks above compare
+  // paragraphs and do not see it, so a single edit also fails here when extra empty
+  // lines stand in a seam it makes: between two paragraphs that stand side by side
+  // in its task's result but not in the start. A seam is judged only when the
+  // paragraph above it is the only one with its first line in the reference and in
+  // the candidate, and the paragraph below it still starts as in the result; other
+  // agents' edits may have changed both. A missing empty line passes, as a glued
+  // insert does: a neighbour's cut can take it.
+  const firstLines = (list) => {
+    const lines = new Map();
+    list.forEach((block, index) => lines.set(first(block), lines.has(first(block)) ? -1 : index));
+    return lines;
+  };
+  const wantedFirst = firstLines(wanted),
+    gotFirst = firstLines(got);
+  const seamBroken = (task) => {
+    if (task.parts !== undefined || task.result === undefined) return false;
+    return seamsOf(project.start ?? "", task).some(([above, below]) => {
+      const line = first(above);
+      const at = gotFirst.get(line) ?? -1;
+      if ((wantedFirst.get(line) ?? -1) < 0 || at < 0) return false;
+      // Paragraphs split at every empty line pair, so extra empty lines leave empty
+      // paragraphs or ones that start with a line break.
+      let next = at + 1;
+      while (got[next] === "") next++;
+      const extra = next > at + 1 || got[next]?.startsWith("\n");
+      return extra && first(got[next]?.replace(/^\n+/, "")) === first(below);
+    });
+  };
+  for (const task of project.tasks) if (seamBroken(task)) checks.get(task.id).passed = false;
   // A composite task passes only when every one of its edits does.
   const tasks = project.tasks.map((task) => ({
     id: task.id,
