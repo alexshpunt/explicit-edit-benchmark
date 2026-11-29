@@ -12,6 +12,7 @@ When the user asks for something, load the skill that matches it and follow that
 | Add an adapter for another agent CLI | `.agents/skills/add-benchmark-harness`         |
 | Run Codex on a chosen account        | `.agents/skills/configure-codex-account`       |
 | Run Copilot on a chosen account      | `.agents/skills/configure-copilot-account`     |
+| Rebuild the checksum harness set     | `.agents/skills/prepare-checksum-harnesses`    |
 
 For anything deeper, read the document the README's "Where to read more" points at.
 

@@ -274,17 +274,24 @@ shows a correct write:
 A correct write undone before the next read counts as `own-mistake`, and an edit
 that another agent's mistake made pass for a while counts as lost.
 
-A shared run (`multi-agent-checksum-shared-v2`) is a pool of 25 agents, as in
-the original Multi-Agent suite. Every agent starts and warms up before the first
-task; then each takes the next task from one queue as soon as it has finished its
-last one. There is no barrier, so the file keeps changing under every agent for the
-whole run, and an agent keeps its session across tasks: it has to manage its own
-context, compaction included, and may remember text that other agents have changed
-since it read it. Only an agent whose task timed out is replaced. The edits never
-touch the same text, so the reference does not depend on which agent takes which
-task or in what order they finish. Version 1 instead gave every task its own agent
-and started them all in one wave, which left the file quiet once the wave's quick
-edits were done.
+A shared run (`multi-agent-checksum-shared-v3`) keeps 25 agents at work at once,
+as in the original Multi-Agent suite. The tasks stand in one queue, and the next
+task starts as soon as an agent has finished its last one. There is no barrier, so
+the file keeps changing under every agent for the whole run. Every task gets a new
+agent that closes after it, as in an isolated run, so every harness works under the
+same conditions: no agent carries context from an earlier task, whatever its CLI
+does with a session (`identity.schedule` is `fresh-agent-per-task`). The edits
+never touch the same text, so the reference does not depend on which agent takes
+which task or in what order they finish.
+
+`--agent-lifecycle persistent` keeps a pool instead (`persistent-pool`): every
+agent starts and warms up before the first task, then keeps its session across the
+tasks it takes. It has to manage its own context, compaction included, and may
+remember text that other agents have changed since it read it; only an agent whose
+task timed out is replaced. Version 2 ran only this pool; there, each harness's
+own session handling decides how much of its earlier tasks an agent carries into
+the next, so version 3 made a new agent per task the default. Version 1 gave every task its own agent but started them all in
+one wave, which left the file quiet once the wave's quick edits were done.
 
 The main knob is zone density, the number of neighbouring tasks in the queue whose
 edits fall in the same function on neighbouring lines:

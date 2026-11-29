@@ -7,14 +7,16 @@ import { parseArgs } from "node:util";
 const help = `Usage:
   node scripts/multi-agent/checksum.mjs show SEED NEW_DIRECTORY
   node scripts/multi-agent/checksum.mjs isolated-run SEED NEW_RUN --config PRIVATE_JSON [--agents N] --allow-model-calls
-  node scripts/multi-agent/checksum.mjs shared-run SEED NEW_RUN --config PRIVATE_JSON [--agents N] [--sandbox separate|shared] --allow-model-calls
+  node scripts/multi-agent/checksum.mjs shared-run SEED NEW_RUN --config PRIVATE_JSON [--agents N] [--sandbox separate|shared] [--agent-lifecycle per-delivery|persistent] --allow-model-calls
 
 show writes the seed's start main.cpp, its reference and its task prompts.
 isolated-run gives every task to a new agent in its own copy of the start project
 and grades each result byte for byte against that task's reference.
-shared-run starts a pool of N agents (25 by default) on one main.cpp; each agent
-takes the next task from one queue as soon as it has finished its last one and
-keeps its session, and the final file is graded against the reference.
+shared-run runs up to N agents at once (25 by default) on one main.cpp: the next
+task of one queue starts as soon as an agent has finished, and the final file is
+graded against the reference. Every task gets a new agent, as in isolated-run, so
+every harness works under the same conditions; --agent-lifecycle persistent keeps
+a pool of N agents instead, each of which keeps its session across its tasks.
 --preset hard|full sets the clusters, edits per variant and lines of a named run:
 full takes every cluster but a, 53 of them, and hard the 28 that failed most often,
 both in about 20,000 lines with 3 trap and 3 control edits per cluster; flags given
@@ -40,6 +42,7 @@ const { values, positionals } = parseArgs({
     config: { type: "string" },
     agents: { type: "string" },
     sandbox: { type: "string" },
+    "agent-lifecycle": { type: "string" },
     notice: { type: "boolean" },
     "allow-model-calls": { type: "boolean" },
     clusters: { type: "string" },
@@ -220,7 +223,7 @@ if (command === "show") {
   }
   console.log(line("Alone (isolated)", score.isolated));
   console.log(
-    `${line(`Crowd (pool of ${score.shared.agents})`, score.shared)}; the file ` +
+    `${line(`Crowd (${score.shared.agents} agents at once)`, score.shared)}; the file ` +
       `${score.shared.built ? "builds" : "does not build"}, ` +
       `${score.shared.answer ? "prints" : "does not print"} the reference answer, ` +
       `${score.shared.collateral} collateral paragraphs`,
@@ -256,7 +259,11 @@ if (command === "show") {
     "Model calls require explicit --allow-model-calls",
   );
   assert.equal(typeof values.config, "string", help);
-  assert.ok(command === "shared-run" || values.sandbox === undefined, help);
+  assert.ok(
+    command === "shared-run" ||
+      (values.sandbox === undefined && values["agent-lifecycle"] === undefined),
+    help,
+  );
   const { runChecksumIsolated, runChecksumShared } =
     await import("../../src/suites/explicit-edit-multi-agent/checksum-run.mjs");
   const controller = new AbortController();
@@ -266,6 +273,7 @@ if (command === "show") {
     agents: values.agents === undefined ? undefined : Number(values.agents),
     options,
     ...(values.sandbox === undefined ? {} : { sandbox: values.sandbox }),
+    ...(values["agent-lifecycle"] === undefined ? {} : { lifecycle: values["agent-lifecycle"] }),
     ...(values.notice ? { notice: true } : {}),
     signal: controller.signal,
   });

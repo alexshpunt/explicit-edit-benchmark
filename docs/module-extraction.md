@@ -184,7 +184,8 @@ only (`baseline-agent`), Pi Agent IDE, or Pi with the published
 (`"harness": "pi-hashline-edit-pro"`, with the package installed in the runtime next
 to Pi). Other agent CLIs run as participants too. Each delivery runs one process
 in the same sandbox as a Pi agent, with the agent's own system prompt and tools. A
-later delivery to the same agent, as in a shared checksum run, resumes the CLI's
+later delivery to the same agent, as in a shared checksum run with
+`--agent-lifecycle persistent`, resumes the CLI's
 saved session from the participant's own state with the continuation flag that CLI
 documents (`--continue`; `exec resume --last` for Codex; `--taskId` with the
 earlier task for Dirac, whose `--continue` takes no prompt), so the agent remembers

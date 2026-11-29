@@ -9,12 +9,14 @@ import { parseArgs } from "node:util";
  * Turn the subscription credential that Pi already holds into the private snapshots other CLIs
  * need, so a run on your own plan does not require a second login.
  *
- *   node scripts/export-subscription-credentials.mjs [--provider openai-codex] [--directory DIR] [--omp BINARY]
+ *   node scripts/export-subscription-credentials.mjs [--provider openai-codex] [--directory DIR] [--omp BINARY] [--opencode] [--dirac]
  *
  * It reads `<Pi home>/auth.json`, never refreshes it, and never changes it. What it writes:
  *
- *   <directory>/codex/auth.json   a Codex home for the OAuth bridge and for `codex` itself
- *   <directory>/omp/agent.db      an Oh My Pi store, ready for `--auth-file` (only with --omp)
+ *   <directory>/codex/auth.json       a Codex home for the OAuth bridge and for `codex` itself
+ *   <directory>/omp/agent.db          an Oh My Pi store, ready for `--auth-file` (only with --omp)
+ *   <directory>/opencode/auth.json    an OpenCode store for its `openai` provider (only with --opencode)
+ *   <directory>/dirac/secrets.json    a Dirac store for its `openai-codex` provider (only with --dirac)
  *
  * The snapshots hold an access token and no refresh token on purpose: they can only read, they
  * expire with the subscription session, and a leaked file cannot mint a new session. Nothing is
@@ -29,13 +31,15 @@ const { values } = parseArgs({
     provider: { type: "string", default: "openai-codex" },
     directory: { type: "string" },
     omp: { type: "string" },
+    opencode: { type: "boolean" },
+    dirac: { type: "boolean" },
     "pi-home": { type: "string" },
     help: { type: "boolean" },
   },
 });
 if (values.help) {
   console.log(
-    "Usage: node scripts/export-subscription-credentials.mjs [--provider openai-codex] [--directory DIR] [--omp BINARY] [--pi-home DIR]. Writes private access-only snapshots for the CLIs that need them; no secret is printed.",
+    "Usage: node scripts/export-subscription-credentials.mjs [--provider openai-codex] [--directory DIR] [--omp BINARY] [--opencode] [--dirac] [--pi-home DIR]. Writes private access-only snapshots for the CLIs that need them; no secret is printed.",
   );
   process.exit(0);
 }
@@ -100,4 +104,32 @@ if (values.omp) {
   const database = path.join(ompHome, "agent.db");
   await chmod(database, 0o600);
   console.log(`oh my pi store: ${database}  (use it as --auth-file)`);
+}
+
+// Both stores need a refresh field; this value cannot be exchanged for anything.
+const disabledRefresh = "disabled-access-only-snapshot";
+if (values.opencode) {
+  const file = await snapshot("opencode/auth.json", {
+    openai: {
+      type: "oauth",
+      access: auth.access,
+      refresh: disabledRefresh,
+      expires: auth.expires,
+      accountId: auth.accountId,
+    },
+  });
+  console.log(`opencode store: ${file}  (use it as --auth-file with the openai/ model)`);
+}
+if (values.dirac) {
+  const file = await snapshot("dirac/secrets.json", {
+    // Dirac keeps the credential as a JSON string under this key.
+    "openai-codex-oauth-credentials": JSON.stringify({
+      type: "openai-codex",
+      access_token: auth.access,
+      refresh_token: disabledRefresh,
+      expires: auth.expires,
+      accountId: auth.accountId,
+    }),
+  });
+  console.log(`dirac store: ${file}  (use it as the participant's authFile)`);
 }

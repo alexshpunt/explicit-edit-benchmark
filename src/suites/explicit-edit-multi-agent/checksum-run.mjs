@@ -7,7 +7,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { promisify } from "node:util";
 import { gzipSync } from "node:zlib";
 import { chunkModelDrivers, participantIdentity } from "./execution/chunk-model-drivers.mjs";
-import { runAgentQueue } from "./execution/fresh-agent-queue.mjs";
+import { AGENT_LIFECYCLES, runAgentQueue } from "./execution/fresh-agent-queue.mjs";
 import { restoringSourceIdentity } from "./execution/restoring-identity.mjs";
 import { startSharedSandbox } from "./execution/shared-sandbox.mjs";
 import {
@@ -47,11 +47,10 @@ export function clusterSummary(edits) {
  * answer are recorded beside it.
  */
 export const CHECKSUM_RUN_VERSION = "multi-agent-checksum-isolated-v1";
-export const CHECKSUM_SHARED_VERSION = "multi-agent-checksum-shared-v2";
+export const CHECKSUM_SHARED_VERSION = "multi-agent-checksum-shared-v3";
 export const CHECKSUM_DELIVERY_DEADLINE_MS = 300_000;
 /** Agents working at once in both modes unless the caller sets their number, as in
- * the original Multi-Agent suite: an isolated run keeps 25 fresh agents busy, a
- * shared run is a pool of 25.
+ * the original Multi-Agent suite.
  */
 export const CHECKSUM_AGENTS = 25;
 /** Agents of a shared pool that start at once during its warm-up. */
@@ -788,21 +787,34 @@ export function gradeSharedChecksum(project, candidate, files = {}, { ownOnly = 
   };
 }
 
-/** Spend model credit on one shared-file run: a pool of agents works through one
- * queue of tasks. Every agent starts and warms up first; then each takes the next
- * task as soon as it has finished its last one, with no barrier, so the file keeps
- * changing under every agent for the whole run. An agent keeps its session across
- * tasks, so it has to manage its own context and may remember text that other
- * agents have changed since; only a timed-out agent is replaced. Prompts are the
- * isolated ones unless `notice` adds the shared-file sentence.
+/** Spend model credit on one shared-file run: up to `agents` agents at once work
+ * through one queue of tasks, with no barrier, so the file keeps changing under
+ * every agent for the whole run. By default (`lifecycle` "per-delivery") every task
+ * gets a new agent that closes after it, as in an isolated run, so every harness
+ * works under the same conditions: no agent carries context from an earlier task,
+ * whatever its CLI does with a session. With "persistent", every agent of the pool
+ * starts and warms up first, then takes the next task as soon as it has finished its
+ * last one and keeps its session, so it has to manage its own context and may
+ * remember text that other agents have changed since; only a timed-out agent is
+ * replaced. Prompts are the isolated ones unless `notice` adds the shared-file
+ * sentence.
  */
 export async function runChecksumShared(
   seed,
   outputPath,
   config,
-  { agents, options = {}, sandbox = "separate", notice = false, signal } = {},
+  {
+    agents,
+    options = {},
+    sandbox = "separate",
+    notice = false,
+    lifecycle = "per-delivery",
+    signal,
+  } = {},
 ) {
   assert.ok(["separate", "shared"].includes(sandbox), `Unknown sandbox mode ${sandbox}`);
+  assert.ok(AGENT_LIFECYCLES.includes(lifecycle), `Unknown agent lifecycle ${lifecycle}`);
+  const persistent = lifecycle === "persistent";
   const source = await restoringSourceIdentity();
   assert.equal(source.sourceClean, true, "Checksum runs require clean committed source");
   const project = generateChecksumProject(seed, options);
@@ -818,8 +830,9 @@ export async function runChecksumShared(
     source,
     ...(await participantIdentity(config)),
     agents: team,
-    // Agents take tasks from one queue as they finish, and keep their sessions.
-    schedule: "persistent-pool",
+    // Agents take tasks from one queue as they finish: a new agent for every task, or
+    // a pool of agents that keep their sessions.
+    schedule: persistent ? "persistent-pool" : "fresh-agent-per-task",
     sandbox,
     // Whether prompts say that other agents edit the same file.
     notice,
@@ -905,12 +918,13 @@ export async function runChecksumShared(
   let warmUpSeconds = 0;
   const started = Date.now();
   try {
-    // Warm-up: every agent of the pool starts before any task is given, so the first
-    // tasks start together. Agents start a few at a time: a harness can need far more
-    // memory while it starts than once it runs, and 25 cold starts at once can exhaust
-    // the machine before the first task.
+    // Warm-up of a persistent pool: every agent starts before any task is given, so
+    // the first tasks start together. Agents start a few at a time: a harness can need
+    // far more memory while it starts than once it runs, and 25 cold starts at once can
+    // exhaust the machine before the first task. A fresh agent starts with its task.
     const settled = [];
-    for (let first = 0; first < team && !settled.some(isRejected); first += WARM_UP_BATCH) {
+    const warmed = persistent ? team : 0;
+    for (let first = 0; first < warmed && !settled.some(isRejected); first += WARM_UP_BATCH) {
       const batch = Array.from({ length: Math.min(WARM_UP_BATCH, team - first) }, (_, index) =>
         drivers.createDriver(null, first + index + 1, { signal }),
       );
@@ -921,12 +935,15 @@ export async function runChecksumShared(
     if (failure) throw failure.reason;
     warmUpSeconds = Number(((Date.now() - started) / 1000).toFixed(1));
     pool = await runAgentQueue(project.tasks, {
-      lifecycle: "persistent",
+      lifecycle,
       maxAgents: team,
       signal,
-      // The first sessions are the warm agents; a replacement starts afresh.
+      // The first sessions of a persistent pool are the warm agents; a replacement,
+      // and every agent of a fresh-agent run, starts afresh.
       createDriver: (_task, session, context) =>
-        session <= team ? warm[session - 1] : drivers.createDriver(null, session, context),
+        persistent && session <= team
+          ? warm[session - 1]
+          : drivers.createDriver(null, session, context),
       async execute(driver, task, { session }) {
         deliveries.set(session, (deliveries.get(session) ?? 0) + 1);
         const row = {
@@ -972,6 +989,9 @@ export async function runChecksumShared(
       },
       async onClosed(driver) {
         count(driver);
+        // Free the closed agent's event trace once its usage is read: a fresh-agent
+        // run of hundreds of tasks would otherwise keep every trace in memory.
+        drivers.release(driver);
       },
     });
   } finally {
