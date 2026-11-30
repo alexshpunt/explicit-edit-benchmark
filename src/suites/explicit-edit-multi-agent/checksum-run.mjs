@@ -915,7 +915,24 @@ export async function runChecksumShared(
   /** @type {any[]} */
   const warm = [];
   let pool;
-  let warmUpSeconds = 0;
+  let warmUpSeconds;
+  // Agents start at most WARM_UP_BATCH at a time, for the reason the warm-up gives.
+  // A fresh-agent run would otherwise start every slot at once at the beginning:
+  // 25 Agent IDE starts at once fail their startup checks. The start is not part of
+  // a delivery's deadline, so the wait does not change the agent's conditions.
+  let starting = 0;
+  const startQueue = [];
+  const startLimited = async (start) => {
+    if (starting >= WARM_UP_BATCH) await new Promise((resolve) => startQueue.push(resolve));
+    else starting++;
+    try {
+      return await start();
+    } finally {
+      const next = startQueue.shift();
+      if (next) next();
+      else starting--;
+    }
+  };
   const started = Date.now();
   try {
     // Warm-up of a persistent pool: every agent starts before any task is given, so
@@ -943,7 +960,7 @@ export async function runChecksumShared(
       createDriver: (_task, session, context) =>
         persistent && session <= team
           ? warm[session - 1]
-          : drivers.createDriver(null, session, context),
+          : startLimited(() => drivers.createDriver(null, session, context)),
       async execute(driver, task, { session }) {
         deliveries.set(session, (deliveries.get(session) ?? 0) + 1);
         const row = {
@@ -994,15 +1011,31 @@ export async function runChecksumShared(
         drivers.release(driver);
       },
     });
-  } finally {
+  } catch (error) {
+    // The run's own failure comes first: a cleanup that fails because of it, such as
+    // on an agent whose closure the failed queue never confirmed, must not hide it.
+    try {
+      await closeShared();
+    } catch (cleanup) {
+      throw new AggregateError([error, cleanup], `Shared run failed: ${error?.message ?? error}`, {
+        cause: cleanup,
+      });
+    }
+    throw error;
+  }
+  await closeShared();
+  async function closeShared() {
     // Warm agents that the pool did not close, after a failed warm-up.
     for (const driver of warm)
       if (driver && !counted.has(driver)) {
         if (driver.closed !== true) await (driver.terminate ?? driver.close).call(driver);
         count(driver);
       }
-    await drivers.cleanup();
-    if (teamSandbox) await (await teamSandbox).stop();
+    try {
+      await drivers.cleanup();
+    } finally {
+      if (teamSandbox) await (await teamSandbox).stop();
+    }
   }
   watcher.close();
   await Promise.allSettled([...observations]);

@@ -68,6 +68,42 @@ export function chunkModelDrivers(
         mode: 0o600,
       }),
   });
+  async function startDriver(state, session, { signal }) {
+    await mkdir(output, { recursive: true, mode: 0o700 });
+    states.set(state, null);
+    retries.set(session, 0);
+    const sandbox = sharedSandbox ? await sharedSandbox() : undefined;
+    const start = cliStarter(config);
+    if (start) {
+      // One process per delivery; native Pi's recovery protocol does not apply.
+      const driver = await start(workspace, state, config, {
+        signal,
+        eventsFile: state + "-events.jsonl",
+        sharedSandbox: sandbox,
+        onProviderFailure: (error) => recovery.stop(error),
+        onEvent: onEvent && ((event) => onEvent(session, event)),
+      });
+      states.set(state, driver);
+      return driver;
+    }
+    const driver = await startPiParticipant(workspace, state, config, {
+      signal,
+      eventsFile: state + "-events.jsonl",
+      enforceProcessBoundary: !sandbox,
+      sharedSandbox: sandbox,
+      disableAutoRetry: true,
+      onRecovery: (request) => {
+        const count = retries.get(session) + 1;
+        retries.set(session, count);
+        if (count > CHUNK_PROVIDER_RETRY_LIMIT) throw new Error("Provider retry limit reached");
+        return recovery.wait(request);
+      },
+      onProviderFailure: (error) => recovery.stop(error),
+      onEvent: onEvent && ((event) => onEvent(session, event)),
+    });
+    states.set(state, driver);
+    return driver;
+  }
   return {
     observesEvents: true,
     usage: (driver) => finalizedUsage(driver.events),
@@ -78,42 +114,16 @@ export function chunkModelDrivers(
       assert.equal(driver?.closed, true, "Release of an open participant");
       for (const [state, own] of states) if (own === driver) states.set(state, { closed: true });
     },
-    async createDriver(_agent, session, { signal }) {
-      await mkdir(output, { recursive: true, mode: 0o700 });
+    async createDriver(_agent, session, context) {
       const state = path.join(output, `session-${session}`);
-      states.set(state, null);
-      retries.set(session, 0);
-      const sandbox = sharedSandbox ? await sharedSandbox() : undefined;
-      const start = cliStarter(config);
-      if (start) {
-        // One process per delivery; native Pi's recovery protocol does not apply.
-        const driver = await start(workspace, state, config, {
-          signal,
-          eventsFile: state + "-events.jsonl",
-          sharedSandbox: sandbox,
-          onProviderFailure: (error) => recovery.stop(error),
-          onEvent: onEvent && ((event) => onEvent(session, event)),
-        });
-        states.set(state, driver);
-        return driver;
+      try {
+        return await startDriver(state, session, context);
+      } catch (error) {
+        // A participant that fails to start has closed its own process; cleanup still
+        // clears the credentials it left in its state.
+        if (states.get(state) === null) states.set(state, { closed: true });
+        throw error;
       }
-      const driver = await startPiParticipant(workspace, state, config, {
-        signal,
-        eventsFile: state + "-events.jsonl",
-        enforceProcessBoundary: !sandbox,
-        sharedSandbox: sandbox,
-        disableAutoRetry: true,
-        onRecovery: (request) => {
-          const count = retries.get(session) + 1;
-          retries.set(session, count);
-          if (count > CHUNK_PROVIDER_RETRY_LIMIT) throw new Error("Provider retry limit reached");
-          return recovery.wait(request);
-        },
-        onProviderFailure: (error) => recovery.stop(error),
-        onEvent: onEvent && ((event) => onEvent(session, event)),
-      });
-      states.set(state, driver);
-      return driver;
     },
     async execute(driver, assignment, { signal, session, retire, timeoutMs }) {
       await admitProviderDelivery(recovery, { signal });
