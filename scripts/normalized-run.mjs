@@ -6,7 +6,26 @@ import path from "node:path";
 import { callData, toolCategory } from "./build-trajectory-analysis.mjs";
 import { inspectHarnessOutput } from "./harness-runtime.mjs";
 import { canonicalModelProvider, loadModelRegistry } from "./model-registry.mjs";
+import { ATOMIC_DISPATCH_POLICY } from "../src/suites/explicit-edit-multi-agent/execution/atomic-stream.mjs";
 
+import {
+  MULTI_AGENT_BENCHMARK,
+  MULTI_AGENT_MAX_ATTEMPTS,
+  atomicDeliveryIds,
+  latestStreamDeliveries,
+} from "../src/suites/explicit-edit-multi-agent/results.mjs";
+import {
+  teamDeliveryDirectory,
+  validateStreamDelivery,
+  validateTeamSuite,
+  validateTeamTables,
+  validateAtomicIdentity,
+} from "./normalized-team-protocol.mjs";
+
+import {
+  RESTORING_MULTI_AGENT_PROTOCOL,
+  restoringMultiAgentResult,
+} from "../src/suites/explicit-edit-multi-agent/restoring-results.mjs";
 export const NORMALIZED_SCHEMA_VERSION = 2;
 
 const COMMAND_FEATURES = [
@@ -60,6 +79,10 @@ async function readCalls(root, result, round) {
   const file = result.recovery?.attempts
     ? path.join(root, "trials", result.id, "rounds", String(round), "tool-calls.json")
     : path.join(root, "trials", result.id, "tool-calls.json");
+  return readCallsFile(file);
+}
+
+async function readCallsFile(file) {
   try {
     const calls = JSON.parse(await readFile(file, "utf8"));
     if (calls === null) return { calls: [], observed: false };
@@ -243,6 +266,278 @@ function safeProfile(profileId, adapter, configuration) {
   };
 }
 
+function normalizeRestoringTeamReport(report, profile, fixtureSha256) {
+  const result = restoringMultiAgentResult(report);
+  const trials = [],
+    rounds = [];
+  for (const barrier of report.schedule) {
+    const measured = result.rounds.find((item) => item.round === barrier.id);
+    const trialId = `${barrier.id}__${profile.profileId}`;
+    const deliveries = report.executions.filter((item) => item.round === barrier.id);
+    const firstPassed = measured?.first.normalized === 1;
+    const finalPassed = measured?.final.normalized === 1;
+    trials.push({
+      trialId,
+      taskId: barrier.id,
+      taskIds: barrier.assignments.map((item) => item.task),
+      profileId: profile.profileId,
+      modelId: profile.modelId,
+      harnessId: profile.harnessId,
+      fixtureSha256,
+      firstExactPassed: firstPassed,
+      finalExactPassed: finalPassed,
+      firstScore: measured?.first.score ?? 0,
+      finalScore: measured?.final.score ?? 0,
+      rounds: deliveries.length,
+      infrastructureFailure: deliveries.length ? null : "not-reached",
+    });
+    for (const [ordinal, item] of deliveries.entries()) {
+      const receipt = item.receipt ?? {};
+      const exactPassed = finalPassed && item.attempt === measured.attempts;
+      const tokenFields = [
+        "inputTokens",
+        "outputTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "totalTokens",
+      ];
+      const tokensObserved = tokenFields.every(
+        (field) => receipt[field] !== null && receipt[field] !== undefined,
+      );
+      rounds.push({
+        roundId: `${trialId}::${ordinal}`,
+        trialId,
+        round: ordinal,
+        agent: item.agent,
+        barrierAttempt: item.attempt - 1,
+        atomicId: item.atomicId,
+        ...(item.atomicIds ? { atomicIds: [...item.atomicIds] } : {}),
+        ...(item.deliveryKind ? { deliveryKind: item.deliveryKind } : {}),
+        ...(item.repairIds ? { repairIds: [...item.repairIds] } : {}),
+        taskIds: [...item.tasks],
+        exactPassed,
+        normalizedPassed: exactPassed,
+        difference: exactPassed ? "pass" : measured ? "other" : "unknown",
+        timedOut: Boolean(receipt.timedOut),
+        providerFailure: receipt.providerFailure ?? null,
+        exitCode: receipt.exitCode ?? null,
+        seconds: receipt.processSeconds ?? null,
+        toolCallCount: receipt.toolCalls ?? null,
+        modelRoundCount: receipt.modelRounds ?? null,
+        eventErrors: receipt.eventErrors ?? null,
+        toolCallsObserved: receipt.toolCallsObserved ?? false,
+        costUsd: receipt.costUsd ?? null,
+        ...Object.fromEntries(
+          tokenFields.map((field) => [field, tokensObserved ? receipt[field] : null]),
+        ),
+        failedToolCalls: receipt.failedToolCalls ?? null,
+        invalidToolCalls: receipt.invalidToolCalls ?? null,
+      });
+    }
+  }
+  return { trials, rounds };
+}
+function settledStreamDelivery(delivery) {
+  const receipt = delivery.receipt ?? {};
+  return (
+    delivery.status === "settled" &&
+    !receipt.providerFailure &&
+    !receipt.timedOut &&
+    !receipt.eventErrors &&
+    (receipt.exitCode === undefined || receipt.exitCode === null || receipt.exitCode === 0)
+  );
+}
+
+/** Project a shared team report into the common trial and delivery tables.
+ * A trial is a jointly graded barrier; taskIds carry its task credit. A round is
+ * one participant delivery, so costs and native events are never repeated per task.
+ * Unreached barriers remain visible without claiming inference or editing failures.
+ */
+export function normalizeTeamReport(report, profile, fixtureSha256) {
+  if (report.protocol === RESTORING_MULTI_AGENT_PROTOCOL)
+    return normalizeRestoringTeamReport(report, profile, fixtureSha256);
+  const trials = [];
+  const rounds = [];
+  const scheduledTasks = new Set();
+  const atomic = report.executions.some(
+    (item) => Object.hasOwn(item, "atomicId") || Object.hasOwn(item, "deliveryKind"),
+  );
+  const checks = new Map();
+  for (const check of report.checks) {
+    if (!["pass", "fail"].includes(check.status)) throw Error("Invalid team grade status");
+    if (checks.has(check.label)) throw Error("Duplicate team grade label");
+    checks.set(check.label, check);
+  }
+  let acceptedTasks = 0;
+  let acceptedRounds = 0;
+  let stopped = false;
+  const barrierIds = new Set();
+  const availableParents = [];
+  const batchSize = report.batchSize ?? ATOMIC_DISPATCH_POLICY.defaultBatchSize;
+  if (!Number.isSafeInteger(batchSize) || batchSize <= 0) throw Error("Invalid delivery size");
+  for (const barrier of report.schedule) {
+    if (!/^round-\d{3}$/.test(barrier.id) || barrierIds.has(barrier.id))
+      throw Error("Invalid or duplicate team barrier");
+    barrierIds.add(barrier.id);
+    const taskIds = barrier.assignments.map((item) => item.task);
+    for (const task of taskIds) {
+      if (scheduledTasks.has(task)) throw Error("Duplicate scheduled task");
+      scheduledTasks.add(task);
+    }
+    const deliveries = report.executions
+      .filter((item) => item.round === barrier.id)
+      .sort(
+        (left, right) => left.attempt - right.attempt || (atomic ? 0 : left.agent - right.agent),
+      );
+    if (atomic && stopped && deliveries.length)
+      throw Error("Team continued after an unaccepted barrier");
+    const trialId = `${barrier.id}__${profile.profileId}`;
+    const deliveryKeys = new Set();
+    const attemptDeliveries = new Map();
+    availableParents.push(...taskIds);
+    for (const [ordinal, item] of deliveries.entries()) {
+      if (
+        !Number.isInteger(item.attempt) ||
+        item.attempt < 1 ||
+        item.attempt > MULTI_AGENT_MAX_ATTEMPTS ||
+        !Number.isInteger(item.agent) ||
+        item.agent < 0 ||
+        item.agent >= report.agents
+      )
+        throw Error("Invalid participant delivery position");
+      if (atomic) {
+        validateStreamDelivery(item, item.tasks, taskIds, { availableParents, batchSize });
+        if (item.deliveryKind) {
+          if (item.attempt === 1 || !item.atomicId.startsWith(`repair-${barrier.id}-`))
+            throw Error("Invalid barrier repair position");
+        }
+        const group = attemptDeliveries.get(item.attempt) ?? [];
+        group.push(item);
+        attemptDeliveries.set(item.attempt, group);
+        if (!["settled", "error"].includes(item.status))
+          throw Error("Invalid atomic delivery status");
+      } else {
+        const assigned = barrier.assignments
+          .filter((assignment) => assignment.agent === item.agent)
+          .map((assignment) => assignment.task);
+        if (!assigned.length || JSON.stringify(assigned) !== JSON.stringify(item.tasks))
+          throw Error("Participant delivery contradicts scheduled tasks");
+      }
+      const ids = atomic ? [...atomicDeliveryIds(item), `artifact:${item.atomicId}`] : [item.agent];
+      for (const id of ids) {
+        const key = `${item.attempt}:${id}`;
+        if (deliveryKeys.has(key)) throw Error("Duplicate participant delivery");
+        deliveryKeys.add(key);
+      }
+      const grade = checks.get(`${barrier.id}-attempt-${item.attempt}`);
+      const exactPassed = grade?.status === "pass";
+      const receipt = item.receipt ?? {};
+      const tokenFields = [
+        "inputTokens",
+        "outputTokens",
+        "cacheReadTokens",
+        "cacheWriteTokens",
+        "totalTokens",
+      ];
+      const tokensObserved = tokenFields.every(
+        (field) => receipt[field] !== null && receipt[field] !== undefined,
+      );
+      rounds.push({
+        roundId: `${trialId}::${ordinal}`,
+        trialId,
+        round: ordinal,
+        agent: item.agent,
+        barrierAttempt: item.attempt - 1,
+        ...(atomic
+          ? {
+              atomicId: item.atomicId,
+              ...(item.atomicIds ? { atomicIds: [...item.atomicIds] } : {}),
+              ...(item.deliveryKind ? { deliveryKind: item.deliveryKind } : {}),
+              ...(item.repairIds ? { repairIds: [...item.repairIds] } : {}),
+            }
+          : {}),
+        taskIds: item.tasks,
+        exactPassed,
+        normalizedPassed: exactPassed,
+        difference: exactPassed
+          ? "pass"
+          : grade?.status === "fail" && ["structure", "build", "behavior"].includes(grade.category)
+            ? "other"
+            : "unknown",
+        timedOut: Boolean(receipt.timedOut),
+        providerFailure: receipt.providerFailure ?? null,
+        exitCode: receipt.exitCode ?? null,
+        seconds: receipt.processSeconds ?? null,
+        toolCallCount: receipt.toolCalls ?? null,
+        modelRoundCount: receipt.modelRounds ?? null,
+        eventErrors: receipt.eventErrors ?? null,
+        toolCallsObserved: receipt.toolCallsObserved ?? false,
+        costUsd: receipt.costUsd ?? null,
+        ...Object.fromEntries(
+          tokenFields.map((field) => [field, tokensObserved ? receipt[field] : null]),
+        ),
+        failedToolCalls: receipt.failedToolCalls ?? null,
+        invalidToolCalls: receipt.invalidToolCalls ?? null,
+      });
+    }
+    const firstAttempt = deliveries[0]?.attempt;
+    const lastAttempt = deliveries.at(-1)?.attempt;
+    if (
+      atomic &&
+      deliveries.some(
+        (item) =>
+          item.attempt < lastAttempt &&
+          checks.get(`${barrier.id}-attempt-${item.attempt}`)?.status === "pass",
+      )
+    )
+      throw Error("Stream continued after joint acceptance");
+    const finalExactPassed = checks.get(`${barrier.id}-attempt-${lastAttempt}`)?.status === "pass";
+    if (finalExactPassed) {
+      if (stopped) throw Error("Joint accepted progress is not a verified prefix");
+      const last = deliveries.filter((item) => item.attempt === lastAttempt);
+      if (atomic) {
+        const latest = latestStreamDeliveries(deliveries);
+        if (
+          [...latest.values(), ...last].some((item) => !settledStreamDelivery(item)) ||
+          taskIds.some(
+            (task) =>
+              !deliveries.some(
+                (item) => Object.hasOwn(item, "atomicId") && item.tasks.includes(task),
+              ),
+          )
+        )
+          throw Error("Joint accepted barrier has unsettled atoms");
+      } else {
+        const participants = new Set(barrier.assignments.map((item) => item.agent));
+        if (last.length !== participants.size || last.some((item) => item.status !== "settled"))
+          throw Error("Joint accepted barrier has unsettled participants");
+      }
+      acceptedRounds++;
+      acceptedTasks += taskIds.length;
+    } else stopped = true;
+    trials.push({
+      trialId,
+      taskId: barrier.id,
+      taskIds,
+      profileId: profile.profileId,
+      modelId: profile.modelId,
+      harnessId: profile.harnessId,
+      fixtureSha256,
+      firstExactPassed: checks.get(`${barrier.id}-attempt-${firstAttempt}`)?.status === "pass",
+      finalExactPassed,
+      rounds: deliveries.length,
+      infrastructureFailure: deliveries.length ? null : "not-reached",
+    });
+  }
+  if (scheduledTasks.size !== report.totalTasks)
+    throw Error("Scheduled tasks contradict total workload");
+  if (report.executions.length !== rounds.length)
+    throw Error("Delivery has an unknown scheduled barrier");
+  if (acceptedTasks !== report.acceptedTasks || acceptedRounds !== report.acceptedRounds)
+    throw Error("Joint accepted tasks contradict verified progress");
+  return { trials, rounds };
+}
+
 /** Export the minimum normalized facts needed for aggregate and trajectory reports. */
 export async function exportNormalizedRun(rootDirectory, outputDirectory, options = {}) {
   const root = path.resolve(rootDirectory);
@@ -262,108 +557,219 @@ export async function exportNormalizedRun(rootDirectory, outputDirectory, option
       adapter.modelFamily ?? adapter.model,
       adapter.provider ?? null,
     );
-  const schemaVersion = NORMALIZED_SCHEMA_VERSION;
+  const team = manifest.suite?.id === MULTI_AGENT_BENCHMARK;
+  const restoring = team && manifest.suite.protocol === RESTORING_MULTI_AGENT_PROTOCOL;
+  const schemaVersion = restoring ? 4 : team ? 3 : NORMALIZED_SCHEMA_VERSION;
+  const observedProfiles = new Set(summary.results.map((result) => result.profile));
+  if (team && observedProfiles.size !== summary.results.length)
+    throw Error("Duplicate team profile result");
   const configurationsByHash = new Map();
-  const profiles = Object.entries(adapters).map(([id, adapter]) => {
-    const configuration = safeConfiguration(adapter);
-    configurationsByHash.set(configuration.configurationHash, configuration);
-    return safeProfile(id, adapter, configuration);
-  });
+  const profiles = Object.entries(adapters)
+    .filter(([id]) => !team || observedProfiles.has(id))
+    .map(([id, adapter]) => {
+      const configuration = safeConfiguration(adapter);
+      configurationsByHash.set(configuration.configurationHash, configuration);
+      return safeProfile(id, adapter, configuration);
+    });
   const configurations = [...configurationsByHash.values()];
   const differences = await readDifferenceMap(root);
   const trials = [];
   const rounds = [];
   const toolCalls = [];
-  for (const result of summary.results) {
-    const profile = profiles.find((candidate) => candidate.profileId === result.profile);
-    if (!profile) throw Error(`${result.id}: unknown profile ${result.profile}`);
-    const attempts =
-      result.recovery?.attempts ??
-      (Object.hasOwn(result, "exitCode") || Object.hasOwn(result, "timedOut")
-        ? [
-            {
-              attempt: 0,
-              passed: result.passed,
-              execution: {
-                exitCode: result.exitCode,
-                signal: result.signal,
-                timedOut: result.timedOut,
-                providerFailure: result.providerFailure ?? null,
-                processSeconds: result.processSeconds,
-                toolCalls: result.toolCalls,
-                modelRounds: result.modelRounds,
-                errors: result.errors,
-                costUsd: result.costUsd,
-                inputTokens: result.inputTokens,
-                outputTokens: result.outputTokens,
-                cacheReadTokens: result.cacheReadTokens,
-                cacheWriteTokens: result.cacheWriteTokens,
-                totalTokens: result.totalTokens,
-                failedToolCalls: result.failedToolCalls,
-                invalidToolCalls: result.invalidToolCalls,
-              },
-            },
-          ]
-        : []);
-    trials.push({
-      trialId: result.id,
-      taskId: result.taskId,
-      profileId: profile.profileId,
-      modelId: profile.modelId,
-      harnessId: profile.harnessId,
-      fixtureSha256: result.fixtureSha256,
-      firstExactPassed: Boolean(attempts[0]?.passed),
-      finalExactPassed: Boolean(attempts.at(-1)?.passed),
-      rounds: attempts.length,
-      infrastructureFailure: attempts.length
-        ? null
-        : (infrastructureKind(result.error) ?? "missing-rounds"),
-    });
-    for (const attempt of attempts) {
-      const historical = options.historicalMetrics
-        ? await readHistoricalMetrics(root, result, attempt.attempt, profile.harnessKind)
-        : {};
-      const roundId = `${result.id}::${attempt.attempt}`;
-      const exactPassed = Boolean(attempt.passed);
-      const difference =
-        attempt.difference ?? differences.get(roundId) ?? (exactPassed ? "pass" : "unknown");
-      const round = {
-        roundId,
-        trialId: result.id,
-        round: attempt.attempt,
-        exactPassed,
-        normalizedPassed: exactPassed || difference === "eof",
-        difference,
-        timedOut: Boolean(attempt.execution?.timedOut),
-        providerFailure: attempt.execution?.providerFailure ?? historical.providerFailure ?? null,
-        exitCode: attempt.execution?.exitCode ?? null,
-        seconds: attempt.execution?.processSeconds ?? null,
-        toolCallCount: attempt.execution?.toolCalls ?? null,
-        modelRoundCount: attempt.execution?.modelRounds ?? null,
-        eventErrors: Array.isArray(attempt.execution?.errors)
-          ? attempt.execution.errors.length
-          : null,
-      };
-      Object.assign(round, {
-        costUsd: attempt.execution?.costUsd ?? historical.costUsd ?? null,
-        inputTokens: attempt.execution?.inputTokens ?? historical.inputTokens ?? null,
-        outputTokens: attempt.execution?.outputTokens ?? historical.outputTokens ?? null,
-        cacheReadTokens: attempt.execution?.cacheReadTokens ?? historical.cacheReadTokens ?? null,
-        cacheWriteTokens:
-          attempt.execution?.cacheWriteTokens ?? historical.cacheWriteTokens ?? null,
-        totalTokens: attempt.execution?.totalTokens ?? historical.totalTokens ?? null,
-        failedToolCalls: attempt.execution?.failedToolCalls ?? historical.failedToolCalls ?? null,
-        invalidToolCalls:
-          attempt.execution?.invalidToolCalls ?? historical.invalidToolCalls ?? null,
-      });
-      rounds.push(round);
-      const callData = await readCalls(root, result, attempt.attempt);
-      rounds.at(-1).toolCallsObserved = callData.observed;
-      callData.calls.forEach((raw, ordinal) => {
-        toolCalls.push({ roundId, ...normalizeToolEvent(raw, ordinal) });
-      });
+  let suite;
+  if (team) {
+    suite = restoring
+      ? {
+          ...Object.fromEntries(
+            [
+              "id",
+              "protocol",
+              "agents",
+              "graphWidth",
+              "workloadSha256",
+              "graphSha256",
+              "scheduleSha256",
+              "batchSize",
+              ...(manifest.suite.atomic ? ["atomic"] : []),
+            ].map((field) => [field, manifest.suite[field]]),
+          ),
+          schedule: null,
+          observations: [],
+        }
+      : { ...manifest.suite, schedule: null, observations: [] };
+    for (const result of summary.results) {
+      const profile = profiles.find((candidate) => candidate.profileId === result.profile);
+      if (!profile) throw Error("Unknown team profile");
+      if (!/^[a-zA-Z0-9][a-zA-Z0-9._-]*$/.test(profile.profileId))
+        throw Error("Invalid team profile ID");
+      const directory = path.join(root, "teams", profile.profileId);
+      const report = JSON.parse(await readFile(path.join(directory, "report.json"), "utf8"));
+      for (const field of [
+        "agents",
+        "graphWidth",
+        "workloadSha256",
+        "graphSha256",
+        "scheduleSha256",
+      ])
+        if (report[field] !== suite[field]) throw Error(`Team report contradicts ${field}`);
+      if (!restoring && (report.totalTasks !== 71 || report.totalRounds !== 28))
+        throw Error("Incomplete team workload");
+      if (suite.schedule && JSON.stringify(suite.schedule) !== JSON.stringify(report.schedule))
+        throw Error("Team profiles have different schedules");
+      if (
+        Boolean(report.atomic) !== Boolean(suite.atomic) ||
+        (suite.atomic &&
+          Object.keys(suite.atomic).some((field) => report.atomic[field] !== suite.atomic[field]))
+      )
+        throw Error("Team report contradicts atomic identity");
+      if (
+        (report.batchSize ?? ATOMIC_DISPATCH_POLICY.defaultBatchSize) !==
+        (suite.batchSize ?? ATOMIC_DISPATCH_POLICY.defaultBatchSize)
+      )
+        throw Error("Team report contradicts delivery size");
+      if (report.atomic) validateAtomicIdentity(report.atomic);
+      suite.schedule = report.schedule;
+      if (restoring) {
+        const safeResult = restoringMultiAgentResult(report);
+        if (report.protocol !== suite.protocol || manifest.verifierSha256 !== report.verifierSha256)
+          throw Error("Restoring report contradicts source protocol");
+        for (const field of ["policy", "plannedAtoms"]) {
+          if (suite[field] && JSON.stringify(suite[field]) !== JSON.stringify(report[field]))
+            throw Error("Restoring profiles have different scoring plans");
+          suite[field] = safeResult[field];
+        }
+        suite.observations.push({ profileId: profile.profileId, result: safeResult });
+      } else
+        suite.observations.push({
+          profileId: profile.profileId,
+          status: report.status,
+          elapsedMs: report.elapsedMs,
+          terminalCategory: report.terminal?.category ?? null,
+        });
+      const projected = normalizeTeamReport(report, profile, manifest.tasks[0].fixtureSha256);
+      trials.push(...projected.trials);
+      rounds.push(...projected.rounds);
+      for (const round of projected.rounds) {
+        const delivery = path.join(
+          directory,
+          "deliveries",
+          `agent-${round.agent}`,
+          teamDeliveryDirectory(
+            projected.trials.find((trial) => trial.trialId === round.trialId).taskId,
+            round.barrierAttempt + 1,
+            round.atomicId,
+          ),
+        );
+        const native = await readCallsFile(path.join(delivery, "tool-calls.json"));
+        round.toolCallsObserved = native.observed;
+        native.calls.forEach((raw, ordinal) =>
+          toolCalls.push({ roundId: round.roundId, ...normalizeToolEvent(raw, ordinal) }),
+        );
+      }
     }
-  }
+    validateTeamSuite(suite, manifest.contract, {
+      oracleRecoveries: manifest.oracleRecoveries,
+      retryFailures: manifest.retryFailures,
+      concurrency: manifest.concurrency,
+      timeoutMs: manifest.timeoutMs,
+    });
+    validateTeamTables(suite, profiles, trials, rounds);
+    const scheduled = suite.schedule
+      .flatMap((barrier) => barrier.assignments.map((item) => item.task))
+      .sort();
+    if (JSON.stringify(scheduled) !== JSON.stringify(manifest.tasks.map((task) => task.id).sort()))
+      throw Error("Team raw task manifest contradicts the schedule");
+  } else
+    for (const result of summary.results) {
+      const profile = profiles.find((candidate) => candidate.profileId === result.profile);
+      if (!profile) throw Error(`${result.id}: unknown profile ${result.profile}`);
+      const attempts =
+        result.recovery?.attempts ??
+        (Object.hasOwn(result, "exitCode") || Object.hasOwn(result, "timedOut")
+          ? [
+              {
+                attempt: 0,
+                passed: result.passed,
+                execution: {
+                  exitCode: result.exitCode,
+                  signal: result.signal,
+                  timedOut: result.timedOut,
+                  providerFailure: result.providerFailure ?? null,
+                  processSeconds: result.processSeconds,
+                  toolCalls: result.toolCalls,
+                  modelRounds: result.modelRounds,
+                  errors: result.errors,
+                  costUsd: result.costUsd,
+                  inputTokens: result.inputTokens,
+                  outputTokens: result.outputTokens,
+                  cacheReadTokens: result.cacheReadTokens,
+                  cacheWriteTokens: result.cacheWriteTokens,
+                  totalTokens: result.totalTokens,
+                  failedToolCalls: result.failedToolCalls,
+                  invalidToolCalls: result.invalidToolCalls,
+                },
+              },
+            ]
+          : []);
+      trials.push({
+        trialId: result.id,
+        taskId: result.taskId,
+        profileId: profile.profileId,
+        modelId: profile.modelId,
+        harnessId: profile.harnessId,
+        fixtureSha256: result.fixtureSha256,
+        firstExactPassed: Boolean(attempts[0]?.passed),
+        finalExactPassed: Boolean(attempts.at(-1)?.passed),
+        rounds: attempts.length,
+        infrastructureFailure: attempts.length
+          ? null
+          : (infrastructureKind(result.error) ?? "missing-rounds"),
+      });
+      for (const attempt of attempts) {
+        const historical = options.historicalMetrics
+          ? await readHistoricalMetrics(root, result, attempt.attempt, profile.harnessKind)
+          : {};
+        const roundId = `${result.id}::${attempt.attempt}`;
+        const exactPassed = Boolean(attempt.passed);
+        const difference =
+          attempt.difference ?? differences.get(roundId) ?? (exactPassed ? "pass" : "unknown");
+        const round = {
+          roundId,
+          trialId: result.id,
+          round: attempt.attempt,
+          exactPassed,
+          normalizedPassed: exactPassed || difference === "eof",
+          difference,
+          timedOut: Boolean(attempt.execution?.timedOut),
+          providerFailure: attempt.execution?.providerFailure ?? historical.providerFailure ?? null,
+          exitCode: attempt.execution?.exitCode ?? null,
+          seconds: attempt.execution?.processSeconds ?? null,
+          toolCallCount: attempt.execution?.toolCalls ?? null,
+          modelRoundCount: attempt.execution?.modelRounds ?? null,
+          eventErrors: Array.isArray(attempt.execution?.errors)
+            ? attempt.execution.errors.length
+            : null,
+        };
+        Object.assign(round, {
+          costUsd: attempt.execution?.costUsd ?? historical.costUsd ?? null,
+          inputTokens: attempt.execution?.inputTokens ?? historical.inputTokens ?? null,
+          outputTokens: attempt.execution?.outputTokens ?? historical.outputTokens ?? null,
+          cacheReadTokens: attempt.execution?.cacheReadTokens ?? historical.cacheReadTokens ?? null,
+          cacheWriteTokens:
+            attempt.execution?.cacheWriteTokens ?? historical.cacheWriteTokens ?? null,
+          totalTokens: attempt.execution?.totalTokens ?? historical.totalTokens ?? null,
+          failedToolCalls: attempt.execution?.failedToolCalls ?? historical.failedToolCalls ?? null,
+          invalidToolCalls:
+            attempt.execution?.invalidToolCalls ?? historical.invalidToolCalls ?? null,
+        });
+        rounds.push(round);
+        const callData = await readCalls(root, result, attempt.attempt);
+        rounds.at(-1).toolCallsObserved = callData.observed;
+        callData.calls.forEach((raw, ordinal) => {
+          toolCalls.push({ roundId, ...normalizeToolEvent(raw, ordinal) });
+        });
+      }
+    }
   await mkdir(outputDirectory, { recursive: true });
   const files = {
     "profiles.jsonl": jsonLine(profiles),
@@ -385,7 +791,10 @@ export async function exportNormalizedRun(rootDirectory, outputDirectory, option
     schemaVersion,
     runId: path.basename(root),
     contract: manifest.contract,
-    taskSetSha256: createHash("sha256").update(JSON.stringify(manifest.tasks)).digest("hex"),
+    taskSetSha256: team
+      ? suite.workloadSha256
+      : createHash("sha256").update(JSON.stringify(manifest.tasks)).digest("hex"),
+    ...(team ? { suite } : {}),
     verifierSha256: manifest.verifierSha256 ?? null,
     policy: {
       oracleRecoveries: manifest.oracleRecoveries,

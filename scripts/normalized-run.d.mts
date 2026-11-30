@@ -6,8 +6,58 @@ export interface NormalizedToolEvent {
   commandFeatures: string[];
 }
 
+/** Fixed maximal-team workload and safe per-profile wall-clock observations. */
+export interface NormalizedTeamSuite {
+  id: string;
+  protocol: string;
+  agents: 15;
+  graphWidth: 15;
+  workloadSha256: string;
+  graphSha256: string;
+  scheduleSha256: string;
+  schedule: Array<{
+    id: string;
+    assignments: Array<{ task: string; agent: number; zone?: string; slot?: number }>;
+  }>;
+  observations: Array<{
+    profileId: string;
+    status:
+      | "pass"
+      | "blocked"
+      | "provider_failure"
+      | "driver_exit"
+      | "infrastructure"
+      | "cancelled"
+      | "timeout";
+    elapsedMs: number;
+    terminalCategory: string | null;
+  }>;
+}
+
+/** Restoring scores retain full planned round maxima, first and final evidence. */
+export interface NormalizedRestoringTeamSuite extends Omit<
+  NormalizedTeamSuite,
+  "agents" | "graphWidth" | "observations"
+> {
+  agents: number;
+  graphWidth: number;
+  batchSize: number;
+  policy: Record<string, unknown>;
+  plannedAtoms: Array<{ round: string; totalAtoms: number }>;
+  observations: Array<{
+    profileId: string;
+    result: {
+      protocol: string;
+      status: "complete" | "driver_exit" | "infrastructure" | "cancelled";
+      identity: Record<string, string | null>;
+      score: { first: { score: number }; final: { score: number } };
+      [key: string]: unknown;
+    };
+  }>;
+}
 export interface NormalizedRunManifest {
-  schemaVersion: 1;
+  schemaVersion: 1 | 2 | 3 | 4;
+  suite?: NormalizedTeamSuite | NormalizedRestoringTeamSuite;
   runId: string;
   contract: unknown;
   taskSetSha256: string;

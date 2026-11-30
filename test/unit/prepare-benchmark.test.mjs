@@ -139,6 +139,43 @@ await test("native adapters carry explicit model and reasoning through recovery"
   );
 });
 
+await test("OpenCode 2 takes --auto, a standalone server and the variant in the model", () => {
+  const adapter = makeAdapter({
+    harness: "opencode-default",
+    command: "/usr/bin/opencode",
+    version: "opencode v2.4.2",
+    model: "openai/model-example",
+    thinking: "low",
+    authFile: "/opt/auth/opencode.json",
+  });
+  assert.deepEqual(adapter.args, [
+    "run",
+    "--standalone",
+    "--auto",
+    "--model",
+    "openai/model-example#low",
+    "--format",
+    "json",
+    "{prompt}",
+  ]);
+  assert.equal(adapter.seedFiles["data/opencode/auth.json"], "/opt/auth/opencode.json");
+  assert.deepEqual(recoveryAdapter(adapter, true).args.slice(0, 3), [
+    "run",
+    "--continue",
+    "--standalone",
+  ]);
+  const routed = makeAdapter({
+    harness: "opencode-default",
+    command: "/usr/bin/opencode",
+    version: "2.0.0",
+    model: "model-example",
+    thinking: "low",
+    provider,
+    env,
+  });
+  assert.ok(routed.args.includes(`${provider.id}/model-example`));
+});
+
 await test("Copilot can use its existing account without a custom provider", () => {
   const adapter = makeAdapter({
     harness: "github-copilot-cli-default",

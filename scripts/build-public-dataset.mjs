@@ -15,6 +15,7 @@ import {
   aggregateToolUsage,
   taskFamily,
 } from "./result-aggregation.mjs";
+import { RESTORING_MULTI_AGENT_PROTOCOL } from "../src/suites/explicit-edit-multi-agent/restoring-results.mjs";
 const TABLES = ["profiles", "configurations", "trials", "rounds", "tool-calls"];
 const DEFAULT_EXCLUSIONS = fileURLToPath(
   new URL("../policies/exclusions/v1.json", import.meta.url),
@@ -82,6 +83,9 @@ export function modelLeaderboard(groups = {}, leaderboardRows = []) {
         modelFamily,
         provider,
         score: group.score ?? null,
+        ...(group.firstScore !== undefined
+          ? { firstScore: group.firstScore, finalScore: group.finalScore }
+          : {}),
         qualityScore: group.qualityScore ?? null,
         coverage: group.coverage ?? null,
         firstExactRate: group.firstExactRate ?? null,
@@ -162,6 +166,45 @@ export function datasetCommunityProjection(runs = [], profiles = []) {
   };
 }
 
+/** Count published data separately for each benchmark identity, including team task membership. */
+export function datasetBenchmarkCounts(runs, profiles, trials, rounds) {
+  const groups = new Map();
+  for (const run of runs) {
+    const id = run.definitions?.benchmark?.id ?? run.contract;
+    const group = groups.get(id) ?? [];
+    group.push(run);
+    groups.set(id, group);
+  }
+  return Object.fromEntries(
+    [...groups].map(([id, items]) => {
+      const runIds = new Set(items.map((run) => run.runId));
+      const members = (rows) => rows.filter((row) => runIds.has(row.runId));
+      const memberProfiles = members(profiles);
+      const memberTrials = members(trials);
+      const community = datasetCommunityProjection(items, memberProfiles);
+      const rows = aggregateLeaderboard(
+        { runs: items },
+        memberProfiles,
+        memberTrials,
+        members(rounds),
+      );
+      return [
+        id,
+        {
+          suites: new Set(items.map((run) => run.definitions?.benchmark?.version ?? run.contract))
+            .size,
+          runs: items.length,
+          contributors: community.contributors.length,
+          observations: memberTrials.reduce((sum, trial) => sum + (trial.taskIds?.length ?? 1), 0),
+          models: new Set(rows.map((row) => `${row.modelFamily}\t${row.provider ?? "unknown"}`))
+            .size,
+          configurations: rows.length,
+          harnesses: community.harnesses.length,
+        },
+      ];
+    }),
+  );
+}
 function communityCardSections(community) {
   const lines = [];
   if (community.contributors.length) {
@@ -332,6 +375,7 @@ function badgeColor(score) {
 
 function familyConfigurationKey(row) {
   return JSON.stringify([
+    ...(row.restoringComparisonKey ? [row.restoringComparisonKey] : []),
     row.benchmarkId,
     row.benchmarkVersion,
     row.contract,
@@ -426,7 +470,9 @@ function compareVersions(left, right) {
 export function completeRunEvidence(index, profiles, trials, rounds) {
   const canonicalTaskCount = Math.max(
     0,
-    ...index.runs.map((run) => run.definitions?.taskSet?.taskIds?.length ?? 0),
+    ...index.runs
+      .filter((run) => run.suite?.protocol !== RESTORING_MULTI_AGENT_PROTOCOL)
+      .map((run) => run.definitions?.taskSet?.taskIds?.length ?? 0),
   );
   const profilesByRun = Map.groupBy(profiles, (profile) => profile.runId);
   const taskIdsByProfile = new Map();
@@ -440,13 +486,16 @@ export function completeRunEvidence(index, profiles, trials, rounds) {
     index.runs
       .filter((run) => {
         const runProfiles = profilesByRun.get(run.runId) ?? [];
+        const expected =
+          run.suite?.protocol === RESTORING_MULTI_AGENT_PROTOCOL
+            ? run.suite.schedule.length
+            : canonicalTaskCount;
         return (
-          canonicalTaskCount > 0 &&
+          expected > 0 &&
           runProfiles.length > 0 &&
           runProfiles.every(
             (profile) =>
-              taskIdsByProfile.get(`${run.runId}::${profile.profileId}`)?.size ===
-              canonicalTaskCount,
+              taskIdsByProfile.get(`${run.runId}::${profile.profileId}`)?.size === expected,
           )
         );
       })
@@ -560,6 +609,7 @@ export async function buildPublicDataset(outputDirectory, bundleDirectories) {
       taskSetSha256: manifest.taskSetSha256,
       verifierSha256: manifest.verifierSha256 ?? null,
       policy: manifest.policy,
+      ...(manifest.suite ? { suite: manifest.suite } : {}),
       ...(manifest.sourceRuns ? { sourceRuns: manifest.sourceRuns } : {}),
       counts: manifest.counts,
       completeness: manifest.completeness,
@@ -578,20 +628,40 @@ export async function buildPublicDataset(outputDirectory, bundleDirectories) {
   return index;
 }
 
-function summarizeTrials(trials) {
+function summarizeTrials(trials, runs = []) {
+  const restoringRuns = new Set(
+    runs
+      .filter((run) => run.suite?.protocol === RESTORING_MULTI_AGENT_PROTOCOL)
+      .map((run) => run.runId),
+  );
+  const restoring = runs
+    .filter((run) => restoringRuns.has(run.runId))
+    .flatMap((run) =>
+      run.suite.observations.map(({ profileId, result }) => ({
+        runId: run.runId,
+        profileId,
+        comparisonKey: result.comparisonKey,
+        firstScore: result.score.first.score / 100,
+        finalScore: result.score.final.score / 100,
+        observedRounds: result.progress.observedRounds,
+        totalRounds: result.progress.totalRounds,
+      })),
+    );
+  trials = trials.filter((trial) => !restoringRuns.has(trial.runId));
   const byTask = new Map();
   const byProfile = new Map();
-  for (const trial of trials) {
-    for (const [map, key] of [
-      [byTask, trial.taskId],
-      [byProfile, trial.profileId],
-    ]) {
-      const item = map.get(key) ?? { id: key, observations: 0, exactPasses: 0 };
-      item.observations += 1;
-      item.exactPasses += Number(trial.finalExactPassed);
-      map.set(key, item);
+  for (const trial of trials)
+    for (const taskId of trial.taskIds ?? [trial.taskId]) {
+      for (const [map, key] of [
+        [byTask, taskId],
+        [byProfile, trial.profileId],
+      ]) {
+        const item = map.get(key) ?? { id: key, observations: 0, exactPasses: 0 };
+        item.observations += 1;
+        item.exactPasses += Number(trial.finalExactPassed);
+        map.set(key, item);
+      }
     }
-  }
   const tasks = [...byTask.values()].map((item) => ({
     ...item,
     exactRate: item.observations ? item.exactPasses / item.observations : null,
@@ -601,7 +671,8 @@ function summarizeTrials(trials) {
     exactRate: item.observations ? item.exactPasses / item.observations : null,
   }));
   return {
-    observations: trials.length,
+    observations: trials.reduce((sum, trial) => sum + (trial.taskIds?.length ?? 1), 0),
+    ...(restoring.length ? { restoring } : {}),
     tasks,
     profiles,
     macroTaskExactRate: tasks.length
@@ -609,21 +680,11 @@ function summarizeTrials(trials) {
       : null,
   };
 }
-function summarizeEfficiency(trials, rounds) {
-  const profileByTrial = new Map(
-    trials.map((trial) => [
-      `${trial.runId}::${trial.trialId}`,
-      { runId: trial.runId, profileId: trial.profileId },
-    ]),
-  );
-  const profiles = new Map();
-  for (const round of rounds) {
-    const identity = profileByTrial.get(`${round.runId}::${round.trialId}`);
-    if (!identity) continue;
-    const key = `${identity.runId}::${identity.profileId}`;
-    const item = profiles.get(key) ?? {
-      runId: identity.runId,
-      profileId: identity.profileId,
+function summarizeEfficiency(trials, rounds, runs) {
+  function emptyProfile(runId, profileId) {
+    return {
+      runId,
+      profileId,
       rounds: 0,
       durationSeconds: 0,
       durationObservedRounds: 0,
@@ -640,6 +701,26 @@ function summarizeEfficiency(trials, rounds) {
       invalidToolCalls: 0,
       invalidToolCallObservedRounds: 0,
     };
+  }
+  const profileByTrial = new Map(
+    trials.map((trial) => [
+      `${trial.runId}::${trial.trialId}`,
+      { runId: trial.runId, profileId: trial.profileId },
+    ]),
+  );
+  const profiles = new Map();
+  // An observed startup failure still has team wall time, but no native usage.
+  for (const run of runs)
+    for (const observation of run.suite?.observations ?? [])
+      profiles.set(
+        `${run.runId}::${observation.profileId}`,
+        emptyProfile(run.runId, observation.profileId),
+      );
+  for (const round of rounds) {
+    const identity = profileByTrial.get(`${round.runId}::${round.trialId}`);
+    if (!identity) continue;
+    const key = `${identity.runId}::${identity.profileId}`;
+    const item = profiles.get(key) ?? emptyProfile(identity.runId, identity.profileId);
     item.rounds += 1;
     for (const [field, total, coverage] of [
       ["seconds", "durationSeconds", "durationObservedRounds"],
@@ -658,6 +739,15 @@ function summarizeEfficiency(trials, rounds) {
     profiles.set(key, item);
   }
   return [...profiles.values()].map((item) => {
+    const run = runs.find((run) => run.runId === item.runId);
+    const observation = run?.suite?.observations.find((row) => row.profileId === item.profileId);
+    if (observation) {
+      item.durationSeconds =
+        (run.suite.protocol === RESTORING_MULTI_AGENT_PROTOCOL
+          ? observation.result.execution.elapsedMs
+          : observation.elapsedMs) / 1000;
+      item.durationBasis = "team-wall-clock";
+    }
     for (const [total, coverage] of [
       ["durationSeconds", "durationObservedRounds"],
       ["costUsd", "costObservedRounds"],
@@ -667,7 +757,7 @@ function summarizeEfficiency(trials, rounds) {
       ["failedToolCalls", "failedToolCallObservedRounds"],
       ["invalidToolCalls", "invalidToolCallObservedRounds"],
     ])
-      if (!item[coverage]) item[total] = null;
+      if (!item[coverage] && !(observation && total === "durationSeconds")) item[total] = null;
     return item;
   });
 }
@@ -740,6 +830,8 @@ const EXPLORER_FIELDS = {
     "rounds",
     "firstExactPassed",
     "finalExactPassed",
+    "firstScore",
+    "finalScore",
   ],
   rounds: ["runId", "roundId", "trialId", "seconds", "costUsd", "totalTokens"],
   toolCalls: ["runId", "roundId", "tool"],
@@ -814,6 +906,39 @@ async function writeExplorerData(outputDirectory, index, views, evidence) {
   }
 }
 
+function scoringMetadata(runs) {
+  const legacy = {
+    id: "explicit-edit-score",
+    version: 2,
+    formula: "coverage * (0.75 * taskBalancedFirstExactRate + 0.25 * taskBalancedFinalExactRate)",
+    repetitionUnit: "mean within user configuration × task",
+    rollup: "equal configurations within task; equal tasks",
+    familyRollup: "median of complete eligible configuration scores",
+    primaryModelIdentity: "model family + provider",
+    providerQuarantine: "at least 50 trials and at least 20% confirmed provider failures",
+    source: "scripts/result-aggregation.mjs",
+  };
+  if (!runs.some((run) => run.suite?.protocol === RESTORING_MULTI_AGENT_PROTOCOL)) return legacy;
+  return {
+    ...legacy,
+    formula: "Selected by observation protocol",
+    repetitionUnit: "Selected by observation protocol",
+    rollup: "Selected by observation protocol",
+    protocols: {
+      default: legacy,
+      [RESTORING_MULTI_AGENT_PROTOCOL]: {
+        range: [0, 1],
+        primary: "final",
+        firstRetained: true,
+        formula:
+          "Mean final atom fraction times independent build, repeated-pixel and integrity factors across all planned rounds",
+        repetitionUnit: "mean of repeated full-planned-denominator observation scores",
+        comparison: "restoringComparisonKey",
+        coveragePenalty: false,
+      },
+    },
+  };
+}
 /** Rebuild only compact derived files from an already verified aggregate state. */
 export async function buildDerivedDatasetFromAggregateState(
   outputDirectory,
@@ -852,17 +977,7 @@ export async function buildDerivedDatasetFromAggregateState(
         ...row
       }) => ({ ...row, configurationLabels: [...configurationLabels] }),
     );
-  const scoring = {
-    id: "explicit-edit-score",
-    version: 2,
-    formula: "coverage * (0.75 * taskBalancedFirstExactRate + 0.25 * taskBalancedFinalExactRate)",
-    repetitionUnit: "mean within user configuration × task",
-    rollup: "equal configurations within task; equal tasks",
-    familyRollup: "median of complete eligible configuration scores",
-    primaryModelIdentity: "model family + provider",
-    providerQuarantine: "at least 50 trials and at least 20% confirmed provider failures",
-    source: "scripts/result-aggregation.mjs",
-  };
+  const scoring = scoringMetadata(index.runs);
   const leaderboardRows = aggregateLeaderboard(
     publicIndex,
     evidence.profiles,
@@ -930,7 +1045,15 @@ export async function buildDerivedDatasetFromAggregateState(
   const leaderboardContent = JSON.stringify(leaderboard, null, 2) + "\n";
   await writeFile(path.join(outputDirectory, "leaderboard.json"), leaderboardContent);
   index.leaderboard = fileRecord("leaderboard.json", leaderboardContent);
-  const community = datasetCommunityProjection(index.runs, evidence.profiles);
+  const community = {
+    ...datasetCommunityProjection(index.runs, evidence.profiles),
+    benchmarks: datasetBenchmarkCounts(
+      index.runs,
+      evidence.profiles,
+      evidence.trials,
+      evidence.rounds,
+    ),
+  };
   const communityContent = JSON.stringify({ schemaVersion: 1, ...community }, null, 2) + "\n";
   await writeFile(path.join(outputDirectory, "community.json"), communityContent);
   index.community = fileRecord("community.json", communityContent);
@@ -939,10 +1062,10 @@ export async function buildDerivedDatasetFromAggregateState(
     exclusions,
     contributors: community.contributors.length,
     harnesses: community.harnesses.length,
-    ...summarizeTrials(evidence.trials),
+    ...summarizeTrials(evidence.trials, index.runs),
     models: models.length,
     configurations: leaderboardRows.length,
-    efficiency: summarizeEfficiency(evidence.trials, evidence.rounds),
+    efficiency: summarizeEfficiency(evidence.trials, evidence.rounds, index.runs),
   };
   const summaryContent = JSON.stringify(summary, null, 2) + "\n";
   await writeFile(path.join(outputDirectory, "summary.json"), summaryContent);
@@ -1138,17 +1261,7 @@ export async function buildPublicDatasetFromStore(
   const leaderboard = {
     schemaVersion: 1,
     exclusions,
-    scoring: {
-      id: "explicit-edit-score",
-      version: 2,
-      formula: "coverage * (0.75 * taskBalancedFirstExactRate + 0.25 * taskBalancedFinalExactRate)",
-      repetitionUnit: "mean within user configuration × task",
-      rollup: "equal configurations within task; equal tasks",
-      familyRollup: "median of complete eligible configuration scores",
-      primaryModelIdentity: "model family + provider",
-      providerQuarantine: "at least 50 trials and at least 20% confirmed provider failures",
-      source: "scripts/result-aggregation.mjs",
-    },
+    scoring: scoringMetadata(index.runs),
     rows: serializeLeaderboard(
       aggregateLeaderboard(publicIndex, allProfiles, allTrials, allRounds),
     ),
@@ -1208,7 +1321,10 @@ export async function buildPublicDatasetFromStore(
     bytes: Buffer.byteLength(leaderboardContent),
     sha256: createHash("sha256").update(leaderboardContent).digest("hex"),
   };
-  const community = datasetCommunityProjection(index.runs, allProfiles);
+  const community = {
+    ...datasetCommunityProjection(index.runs, allProfiles),
+    benchmarks: datasetBenchmarkCounts(index.runs, allProfiles, allTrials, allRounds),
+  };
   const communityContent = JSON.stringify({ schemaVersion: 1, ...community }, null, 2) + "\n";
   await writeFile(path.join(outputDirectory, "community.json"), communityContent);
   index.community = {
@@ -1221,10 +1337,10 @@ export async function buildPublicDatasetFromStore(
     exclusions,
     contributors: community.contributors.length,
     harnesses: community.harnesses.length,
-    ...summarizeTrials(allTrials),
+    ...summarizeTrials(allTrials, index.runs),
     models: models.length,
     configurations: leaderboardRows.length,
-    efficiency: summarizeEfficiency(allTrials, allRounds),
+    efficiency: summarizeEfficiency(allTrials, allRounds, index.runs),
   };
   const summaryContent = JSON.stringify(summary, null, 2) + "\n";
   await writeFile(path.join(outputDirectory, "summary.json"), summaryContent);

@@ -8,6 +8,26 @@ import { missingProfileTools } from "./pi-codemode-profile.mjs";
 
 const persistentHarnesses = new Map();
 
+function terminateHarness(child) {
+  if (child.pid === undefined) return;
+  try {
+    process.kill(-child.pid, "SIGKILL");
+  } catch (error) {
+    if (error.code !== "ESRCH") throw error;
+  }
+}
+
+function watchDelivery(timeoutMs, signal, stop) {
+  const abort = () => stop(false);
+  signal?.addEventListener("abort", abort, { once: true });
+  const timer = timeoutMs === null ? undefined : setTimeout(() => stop(true), timeoutMs);
+  if (signal?.aborted) abort();
+  return () => {
+    clearTimeout(timer);
+    signal?.removeEventListener("abort", abort);
+  };
+}
+
 function addReadOnlyMount(args, mount, createdDirectories) {
   const absolute = path.resolve(mount);
   if (!absolute.startsWith("/usr/") && !absolute.startsWith("/etc/")) {
@@ -72,7 +92,20 @@ async function copyStateArtifacts(adapter, state, artifacts) {
   }
 }
 
-async function runPersistentHarness(adapter, { state, artifacts, prompt, timeoutMs, args, env }) {
+function deliveryResult(signal, result) {
+  if (signal?.aborted) {
+    // Each participant needs its own receipt, not mutable fields on a shared abort reason.
+    const error = Error("Harness delivery cancelled", { cause: signal.reason });
+    error.name = "AbortError";
+    error.execution = result;
+    throw error;
+  }
+  return result;
+}
+async function runPersistentHarness(
+  adapter,
+  { state, artifacts, prompt, timeoutMs, signal, args, env },
+) {
   const key = path.resolve(state);
   let process = persistentHarnesses.get(key);
   if (!process) {
@@ -85,6 +118,7 @@ async function runPersistentHarness(adapter, { state, artifacts, prompt, timeout
       child,
       current: null,
       closing: false,
+      terminal: null,
       closed: new Promise((resolve, reject) => {
         child.once("error", reject);
         child.once("close", (code, signal) => resolve({ code, signal }));
@@ -105,16 +139,31 @@ async function runPersistentHarness(adapter, { state, artifacts, prompt, timeout
       }
     });
     child.stderr.on("data", (chunk) => process.current?.errors.write(chunk));
-    process.closed.then(({ code, signal }) => {
-      if (!process.closing) {
-        process.current?.reject(
-          new Error(`Persistent harness exited before turn completion (${code ?? signal})`),
+    process.closed.then(
+      ({ code, signal }) => {
+        process.terminal ??= new Error(
+          `Persistent harness exited before turn completion (${code ?? signal})`,
         );
-      }
+        if (!process.closing) process.current?.reject(process.terminal);
+      },
+      (error) => {
+        process.terminal ??= error;
+        process.current?.reject(process.terminal);
+      },
+    );
+    child.stdin.on("error", (error) => {
+      process.terminal ??= error;
+      process.current?.reject(process.terminal);
     });
-    child.stdin.on("error", () => {});
     persistentHarnesses.set(key, process);
   }
+  if (
+    process.terminal ||
+    process.closing ||
+    process.child.exitCode !== null ||
+    process.child.signalCode !== null
+  )
+    throw process.terminal ?? new Error("Persistent harness is closed");
   if (process.current) throw Error("Persistent harness already has an active turn");
   const output = createWriteStream(path.join(artifacts, "stdout.jsonl"));
   const errors = createWriteStream(path.join(artifacts, "stderr.log"));
@@ -123,36 +172,34 @@ async function runPersistentHarness(adapter, { state, artifacts, prompt, timeout
   const turn = new Promise((resolve, reject) => {
     process.current = { resolve, reject, output, errors, reason: undefined };
   });
-  process.child.stdin.write(`${JSON.stringify({ prompt })}\n`);
-  let timer;
-  const timeout = new Promise((resolve) => {
-    timer = setTimeout(() => {
-      timedOut = true;
-      try {
-        if (process.child.pid) globalThis.process.kill(-process.child.pid, "SIGKILL");
-      } catch (error) {
-        if (error.code !== "ESRCH") throw error;
-      }
-      resolve();
-    }, timeoutMs);
+  const stopping = { requested: false };
+  const unwatch = watchDelivery(timeoutMs, signal, (expired) => {
+    timedOut = expired;
+    stopping.requested = true;
+    process.closing = true;
+    terminateHarness(process.child);
+    process.current?.resolve();
   });
+  process.child.stdin.write(`${JSON.stringify({ prompt })}\n`);
+  let reason;
   try {
-    await Promise.race([turn, timeout]);
+    await turn;
+    reason = process.current?.reason;
   } finally {
-    clearTimeout(timer);
+    unwatch();
+    if (stopping.requested) await process.closed;
+    process.current = null;
     output.end();
     errors.end();
     await Promise.all([finished(output), finished(errors)]);
+    await copyStateArtifacts(adapter, state, artifacts);
   }
-  const reason = process.current?.reason;
-  process.current = null;
-  await copyStateArtifacts(adapter, state, artifacts);
-  return {
-    exitCode: reason?.kind === "completed" ? 0 : 1,
+  return deliveryResult(signal, {
+    exitCode: signal?.aborted ? null : reason?.kind === "completed" ? 0 : 1,
     signal: null,
     timedOut,
     processSeconds: (performance.now() - started) / 1000,
-  };
+  });
 }
 
 /** Close one persistent adapter after its trial and flush its durable state. */
@@ -163,9 +210,7 @@ export async function closeHarness(state) {
   persistentHarnesses.delete(key);
   process.closing = true;
   process.child.stdin.end();
-  const timer = setTimeout(() => {
-    if (process.child.pid) globalThis.process.kill(-process.child.pid, "SIGKILL");
-  }, 10000);
+  const timer = setTimeout(() => terminateHarness(process.child), 10000);
   try {
     await process.closed;
   } finally {
@@ -173,7 +218,18 @@ export async function closeHarness(state) {
   }
 }
 
-export async function runHarness(adapter, { workspace, state, artifacts, prompt, timeoutMs }) {
+/** Deliver a prompt using shared workspace and isolated durable harness state.
+ * A null timeout has no deadline. Cancellation waits for the isolated process to close,
+ * keeps partial evidence, then rejects with an AbortError carrying execution facts
+ * and the signal's reason as its cause.
+ */
+export async function runHarness(
+  adapter,
+  { workspace, state, artifacts, prompt, timeoutMs, signal },
+) {
+  signal?.throwIfAborted();
+  if (timeoutMs !== null && (!Number.isFinite(timeoutMs) || timeoutMs <= 0))
+    throw Error("Harness timeout must be positive or null");
   await mkdir(state, { recursive: true });
   await mkdir(path.join(state, "home"), { recursive: true });
   await mkdir(artifacts, { recursive: true });
@@ -270,6 +326,7 @@ export async function runHarness(adapter, { workspace, state, artifacts, prompt,
       artifacts,
       prompt,
       timeoutMs,
+      signal,
       args,
       env: environment,
     });
@@ -285,32 +342,30 @@ export async function runHarness(adapter, { workspace, state, artifacts, prompt,
   child.stdout.pipe(output);
   child.stderr.pipe(errors);
   child.stdin.on("error", () => {});
-  child.stdin.end(adapter.promptStdin ? prompt : undefined);
-  const terminate = () => {
-    if (child.pid === undefined) return;
-    try {
-      process.kill(-child.pid, "SIGKILL");
-    } catch (e) {
-      if (e.code !== "ESRCH") throw e;
-    }
-  };
-  const timer = setTimeout(() => {
-    timedOut = true;
-    terminate();
-  }, timeoutMs);
-  let exitCode, signal;
+  const unwatch = watchDelivery(timeoutMs, signal, (expired) => {
+    timedOut = expired;
+    terminateHarness(child);
+  });
+  let exitCode, exitSignal;
   try {
-    [exitCode, signal] = await new Promise((resolve, reject) => {
+    const closed = new Promise((resolve, reject) => {
       child.once("error", reject);
       child.once("close", (code, sig) => resolve([code, sig]));
     });
+    child.stdin.end(adapter.promptStdin ? prompt : undefined);
+    [exitCode, exitSignal] = await closed;
   } finally {
-    clearTimeout(timer);
-    if (child.pid) terminate();
+    unwatch();
+    terminateHarness(child);
+    await Promise.all([finished(output), finished(errors)]);
+    await copyStateArtifacts(adapter, state, artifacts);
   }
-  await Promise.all([finished(output), finished(errors)]);
-  await copyStateArtifacts(adapter, state, artifacts);
-  return { exitCode, signal, timedOut, processSeconds: (performance.now() - started) / 1000 };
+  return deliveryResult(signal, {
+    exitCode,
+    signal: exitSignal,
+    timedOut,
+    processSeconds: (performance.now() - started) / 1000,
+  });
 }
 
 function sumUsage(records, fields) {
@@ -322,6 +377,41 @@ function sumUsage(records, fields) {
     },
     Object.fromEntries(fields.map((field) => [field, 0])),
   );
+}
+
+// Preserve every native error; only an explicitly recovered retry may cease
+// being terminal. A toolUse response alone does not settle the delivery.
+function piTerminalEventErrors(events, errors) {
+  const recovered = new Set();
+  const candidates = new Set();
+  const hasSettledEvent = events.some((event) => event.type === "agent_settled");
+  let retryErrors, lastAssistant;
+  for (const event of events) {
+    if (event.type === "message_end" && event.message?.role === "assistant") {
+      lastAssistant = event;
+      if (event.message.stopReason === "error") retryErrors?.add(event);
+    } else if (event.type === "auto_retry_start") {
+      retryErrors ??= new Set();
+      if (lastAssistant?.message.stopReason === "error") retryErrors.add(lastAssistant);
+    } else if (event.type === "auto_retry_end") {
+      if (
+        event.success === true &&
+        ["stop", "length", "toolUse"].includes(lastAssistant?.message.stopReason)
+      ) {
+        for (const error of retryErrors ?? []) candidates.add(error);
+      }
+      retryErrors = undefined;
+    } else if (
+      (event.type === "agent_settled" && event.aborted !== true) ||
+      (!hasSettledEvent && event.type === "agent_end" && event.willRetry !== true)
+    ) {
+      if (["stop", "length"].includes(lastAssistant?.message.stopReason)) {
+        for (const error of candidates) recovered.add(error);
+        candidates.clear();
+      }
+    }
+  }
+  return errors.filter((error) => !recovered.has(error)).length;
 }
 
 /** Normalize only observable events; absent metrics stay null rather than zero. */
@@ -336,7 +426,8 @@ export async function inspectHarnessOutput(kind, file) {
     } catch {}
   }
   let calls = null,
-    rounds = null;
+    rounds = null,
+    terminalEventErrors;
   const errors = [];
   if (kind === "codex-cli-default") {
     calls = events.filter(
@@ -366,6 +457,7 @@ export async function inspectHarnessOutput(kind, file) {
     errors.push(
       ...events.filter((e) => e.type === "message_end" && e.message?.stopReason === "error"),
     );
+    terminalEventErrors = piTerminalEventErrors(events, errors);
   } else if (["dsh-standard", "dsh-code"].includes(kind)) {
     calls = events.filter((e) => e.type === "tool/call");
     rounds = events.filter((e) => e.type === "assistant/message").length;
@@ -455,6 +547,7 @@ export async function inspectHarnessOutput(kind, file) {
     toolCalls: calls?.length ?? null,
     modelRounds: rounds,
     errors,
+    ...(terminalEventErrors === undefined ? {} : { terminalEventErrors }),
     calls,
     eventCount: events.length,
     costUsd,
