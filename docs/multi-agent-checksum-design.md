@@ -292,6 +292,14 @@ agent gets its own `/tmp`, so neither is shared, and 25 Agent IDE agents start
 25 clangd processes and need about 11 GB instead of 6. Runs before 30 November
 2026 used `separate`.
 
+Every workspace, isolated and shared, is a Git repository with one commit of the
+start files (`identity.repository`), as a developer's project would be, so an
+agent can check its edit with `git diff`. Without it, Codex ran `git diff` about
+a hundred times in one hard run and got "Not a git repository" each time. The
+`.git` folder is not graded and is not an extra file. In a shared run the agents
+share the repository, so `git diff` also shows other agents' edits and
+`git checkout main.cpp` would undo everyone's work, as on a real machine.
+
 `--agent-lifecycle persistent` keeps a pool instead (`persistent-pool`): every
 agent starts and warms up before the first task, then keeps its session across the
 tasks it takes. It has to manage its own context, compaction included, and may

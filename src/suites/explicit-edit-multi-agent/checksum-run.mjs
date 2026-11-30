@@ -66,6 +66,32 @@ export const CHECKSUM_PROVIDER_RETRY_WAIT_MS = 60_000;
 const execFileAsync = promisify(execFile);
 /** The last lines of every main.cpp: no edit touches main's end. */
 export const CHECKSUM_MAIN_END = "  std::cout << total << '\\n';\n  return 0;\n}\n";
+/** The Git repository every workspace is, as a developer's project would be: one
+ * commit of the start files, so `git diff` shows an agent what has changed. Its
+ * folder is not a project file.
+ */
+export const CHECKSUM_REPOSITORY = ".git";
+
+/** Make a written start workspace a Git repository with one commit of its files. */
+async function commitStartWorkspace(workspace) {
+  const git = (...args) =>
+    execFileAsync("git", ["-C", workspace, ...args], {
+      env: {
+        PATH: process.env.PATH,
+        GIT_CONFIG_NOSYSTEM: "1",
+        GIT_CONFIG_GLOBAL: "/dev/null",
+        GIT_AUTHOR_NAME: "benchmark",
+        GIT_AUTHOR_EMAIL: "benchmark@example.invalid",
+        GIT_AUTHOR_DATE: "2026-01-01T00:00:00Z",
+        GIT_COMMITTER_NAME: "benchmark",
+        GIT_COMMITTER_EMAIL: "benchmark@example.invalid",
+        GIT_COMMITTER_DATE: "2026-01-01T00:00:00Z",
+      },
+    });
+  await git("init", "-q", "-b", "main");
+  await git("add", "-A");
+  await git("commit", "-q", "-m", "Start");
+}
 
 /** Files beside main.cpp are byte strings: one character per byte, so a byte that is
  * not UTF-8 survives the round trip and the grade compares bytes.
@@ -150,6 +176,8 @@ export async function runChecksumIsolated(
     ...(await participantIdentity(config)),
     agents,
     deadlineSeconds: CHECKSUM_DELIVERY_DEADLINE_MS / 1000,
+    // Every workspace is a Git repository with one commit of the start files.
+    repository: true,
   };
   await writeFile(path.join(output, "start-main.cpp"), project.start);
   await writeFile(path.join(output, "expected-main.cpp"), project.expected);
@@ -174,6 +202,7 @@ export async function runChecksumIsolated(
         await mkdir(workspace, { recursive: true, mode: 0o700 });
         await writeFile(path.join(workspace, "main.cpp"), project.start);
         await writeProjectFiles(workspace, project.startFiles);
+        await commitStartWorkspace(workspace);
         const drivers = chunkModelDrivers(directory, workspace, config, "");
         pools.set(task.id, { drivers, workspace, directory });
         return drivers.createDriver(null, session, context);
@@ -239,7 +268,7 @@ export async function runChecksumIsolated(
     const main = await readFile(path.join(workspace, "main.cpp"), "utf8").catch(() => null);
     const names = Object.keys(project.startFiles);
     const own = await readProjectFiles(workspace, names);
-    const files = (await readdir(workspace)).sort();
+    const files = (await readdir(workspace)).filter((file) => file !== CHECKSUM_REPOSITORY).sort();
     const run =
       main === null ? null : await buildAndRun(path.join(directory, "build"), main, signal, own);
     // The same per-edit checks as in a shared run, against this task's reference.
@@ -840,11 +869,14 @@ export async function runChecksumShared(
     // Whether prompts say that other agents edit the same file.
     notice,
     deadlineSeconds: CHECKSUM_DELIVERY_DEADLINE_MS / 1000,
+    // The workspace is a Git repository with one commit of the start files.
+    repository: true,
   };
   const workspace = path.join(output, "workspace");
   await mkdir(workspace, { mode: 0o700 });
   await writeFile(path.join(workspace, "main.cpp"), project.start);
   await writeProjectFiles(workspace, project.startFiles);
+  await commitStartWorkspace(workspace);
   await writeFile(path.join(output, "start-main.cpp"), project.start);
   await writeFile(path.join(output, "expected-main.cpp"), project.expected);
 
@@ -1046,7 +1078,7 @@ export async function runChecksumShared(
   const ordered = project.tasks.flatMap((task) => (rows.has(task.id) ? [rows.get(task.id)] : []));
   const main = await readFile(path.join(workspace, "main.cpp"), "utf8");
   const own = await readProjectFiles(workspace, names);
-  const files = (await readdir(workspace)).sort();
+  const files = (await readdir(workspace)).filter((file) => file !== CHECKSUM_REPOSITORY).sort();
   const grade = gradeSharedChecksum(project, main, own);
   const run = await buildAndRun(path.join(output, "build"), main, signal, own);
   const total = totalUsage(usage);
