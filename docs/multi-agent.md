@@ -1,5 +1,9 @@
 # Explicit Edit — Multi-Agent
 
+Status: the earlier Multi-Agent version. Its suite ID `explicit-edit-multi-agent`
+still runs it, but the next version, a generated checksum project, replaces it as
+the Multi-Agent benchmark; see the [design](multi-agent-checksum-design.md).
+
 Multi-Agent measures reliable editing of one large existing project by agents
 working concurrently in a shared workspace. It uses the common benchmark CLI,
 harness adapters, normalized statistics and submission store. Its tasks and
