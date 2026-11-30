@@ -4,59 +4,78 @@
 
 <h1 align="center">Explicit Edit Benchmark: Multi-Agent</h1>
 
-<p align="center">One file. 22,743 lines. A team of 15 agents editing the same project concurrently.</p>
+<p align="center">One generated C++ file. Hundreds of exact edits. 25 agents editing it at once.</p>
 
 <p align="center">
   <a href="https://github.com/alexshpunt/explicit-edit-benchmark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/alexshpunt/explicit-edit-benchmark/ci.yml?branch=main&label=CI%2FCD" alt="Explicit Edit Multi-Agent Benchmark: CI/CD status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="Explicit Edit Multi-Agent Benchmark: MIT license"></a>
-  <a href="https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark"><img src="https://img.shields.io/badge/dataset-Hugging%20Face-f0c04a" alt="Explicit Edit Multi-Agent Benchmark: Hugging Face Dataset"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/leaderboard-Explorer-2f6fe4" alt="Explicit Edit Multi-Agent Benchmark: leaderboard"></a>
+  <a href="docs/multi-agent-checksum-design.md"><img src="https://img.shields.io/badge/status-experimental-orange" alt="Explicit Edit Multi-Agent Benchmark: experimental"></a>
 </p>
 
-<!-- benchmark-badges:explicit-edit-multi-agent:start -->
-<p align="center">
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/suites-0-blue" alt="explicit-edit-multi-agent: 0 suites"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/runs-0-blue" alt="explicit-edit-multi-agent: 0 runs"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/contributors-0-blue" alt="explicit-edit-multi-agent: 0 contributors"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/observations-0-blue" alt="explicit-edit-multi-agent: 0 observations"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/models-0-blue" alt="explicit-edit-multi-agent: 0 models"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/configs-0-blue" alt="explicit-edit-multi-agent: 0 configs"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/harnesses-0-blue" alt="explicit-edit-multi-agent: 0 harnesses"></a>
-</p>
-<!-- benchmark-badges:explicit-edit-multi-agent:end -->
+Multi-Agent tests whether a harness keeps its edits exact while other agents change
+the same file at the same time. It is **experimental**. Runs work with nine
+harnesses, but the suite is not registered: `benchmark:submit` does not accept its
+runs and no result is published. One run per harness is not yet enough to rank
+harnesses, because the crowd score of one harness on one seed has varied by up to
+40 points between runs.
 
-Multi Edit ([Explicit Edit — Multi-Agent](docs/multi-agent.md),
-`explicit-edit-multi-agent`) tests whether agents can make precise, atomic edits
-and leave the product working, even while other agents change the same code.
-Each requested edit is feasible and checked with a scripted reference engine.
-A dependency graph fixes the 28 barriers. Within each barrier, atomic edits are
-split evenly across the team, with dependent chains kept together. Small barriers
-use fewer agents; barriers are not merged just to fill the team.
+### How it works
 
-### Methodology
+A seed generates one `main.cpp` whose functions add weighted contributions to a
+checksum that `main` prints. Every task is a mechanical edit stated as exact text,
+as in the original suite, and has exactly one correct result. No two tasks edit the
+same text, so the reference does not depend on the order in which agents finish.
 
-We take pinned C++ source from [Yocto/GL](https://github.com/xelatihy/yocto-gl),
-prepare a comment-free project, pack its modules into one monolith, shuffle
-function definitions and rename declarations and their bound uses. Agents must
-restore that prepared project through **71 restoration tasks**: refactor the
-monolith into working headers and implementation files and restore the names.
-They must preserve function bodies, literals, macros, inactive branches and
-previously accepted edits. See the [source provenance and licenses](fixtures/explicit-edit-multi-agent/PROVENANCE.md).
+Each edit belongs to a cluster that isolates one way an edit can go wrong: a missed
+occurrence, a look-alike target, a block whose end must be found, supplied text with
+escapes, whitespace that must stay as it is, and more. Every cluster has a trap
+variant, which contains the difficulty, and a control variant, which is the same
+kind of edit without it. The `hard` preset takes 28 clusters with 186 edits, and
+`full` takes 53 clusters with 336 edits, each in a file of about 20,000 lines.
 
-The 15 agents share one live workspace and keep separate histories. Each gets a
-queue of bounded messages. A scripted reference engine must pass the full parallel schedule on the first
-check of every barrier before measured agents start. Reference runs stop at the
-first failed barrier and cannot use correction passes. Verification runs only at barriers:
-Clang 18 symbol identities and protected source must match the expected snapshot,
-a fresh build must pass, and two scenes rendered twice must match the original
-pixels exactly. Function and declaration order within a file does not matter.
+An observation is two runs of the same tasks with the same prompts:
 
-A failed round allows five corrections without resetting the source or agent
-histories. Corrections describe current problems using compiler facts and
-already-public requirements, not replayed tasks. They are split across the whole
-team without executor attribution. **Score is the percentage of all 71 tasks jointly accepted.** Local
-runs have no overall or per-delivery deadline. Preparation is model-free but
-CPU-heavy; read the [run guide](docs/multi-agent.md) before starting.
+- **Isolated:** every task goes to a new agent in its own copy of the start project,
+  and its result must equal the task's reference byte for byte.
+- **Shared:** up to 25 agents work on one `main.cpp` at once, a new agent for each
+  task, in one shared sandbox. The final file is graded edit by edit, together with
+  the build, the printed checksum and the functions that no task touches.
+
+The prompt does not say that other agents edit the file: avoiding collisions is the
+harness's job. The two runs give four numbers:
+
+| Number     | Meaning                                                                       |
+| ---------- | ----------------------------------------------------------------------------- |
+| Precision  | The share of edits done right alone                                           |
+| Resilience | Of the edits done right alone, the share that stay right in the crowd         |
+| Integrity  | The edits over the edits plus the untouched functions that the crowd damaged  |
+| Final      | Precision × resilience × integrity: the edits right in both runs, with damage |
+
+### Run it
+
+You need `clang++` with the C++17 standard library, and one private participant
+config per harness: the harness, its runtime, the model and a credential file. The
+`prepare-checksum-harnesses` skill builds configs for Pi with Bash only, Pi Agent
+IDE, Pi with pi-hashline-edit-pro, Codex CLI, Claude Code, GitHub Copilot CLI,
+OpenCode, Oh My Pi and Dirac, all on one subscription model. **Both runs spend
+model credit.** Twenty-five agents of some harnesses need 11 to 13 GB of memory.
+
+```sh
+# Write the start file, the reference and the task prompts of a seed (no model calls)
+node scripts/multi-agent/checksum.mjs show 7 NEW_DIRECTORY --preset hard
+
+# One observation: the isolated run, the shared run, then the score
+node scripts/multi-agent/checksum.mjs isolated-run 7 NEW_ISOLATED_RUN \
+  --config PRIVATE_JSON --preset hard --allow-model-calls
+node scripts/multi-agent/checksum.mjs shared-run 7 NEW_SHARED_RUN \
+  --config PRIVATE_JSON --preset hard --allow-model-calls
+node scripts/multi-agent/checksum.mjs compare 7 NEW_ISOLATED_RUN NEW_SHARED_RUN
+```
+
+`--agent-lifecycle persistent` keeps one session per agent across its tasks, and
+`--sandbox separate` gives every agent its own sandbox. Both are for comparison
+runs only. The [design and evidence](docs/multi-agent-checksum-design.md) document
+every cluster, the scoring and what each round of runs measured.
 
 <p align="center">
   <img src="assets/logo.png" alt="Explicit Edit 1.0" width="560">
@@ -97,19 +116,16 @@ There are 226 of them: replacements, insertions, deletions, copies, moves, large
 
 ## Shared setup and results
 
-Both suites use the same CLI, harness adapters, model configuration, normalized
-statistics and publication path. Their Scores and rankings stay separate: a
-percentage from one suite is not interchangeable with a percentage from the other.
-Omitting `--suite` still selects Explicit Edit 1.0.
-
-Each badge block counts only that benchmark's published data. `suites` counts
-published benchmark versions; `contributors` counts attributed Dataset submitters.
-The scheduled Dataset-to-README sync refreshes both blocks; unpublished benchmarks
-stay at zero.
+The commands below run the original suite through the common CLI, harness adapters,
+model configuration, normalized statistics and publication path. Multi-Agent runs
+through its own script until it is registered as a suite. The badge block above
+counts only the original suite's published data: `suites` counts published
+benchmark versions and `contributors` counts attributed Dataset submitters. A
+scheduled Dataset-to-README sync refreshes it.
 
 Results live in the [Benchmark Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)
 and the [Hugging Face Dataset](https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark).
-Run either suite with your own model and harness, then share the observation.
+Run the suite with your own model and harness, then share the observation.
 New task ideas and harness contributions are welcome.
 
 <!-- benchmark-community:start -->
@@ -180,9 +196,7 @@ Thank you to everyone who shares benchmark observations. Your work makes this pu
 - Bubblewrap (`bwrap`)
 - the agent CLI you want to test, installed and logged in
 - access to the model you want to test
-- for Multi-Agent: Linux x64 or x64 WSL2, Clang 18 as `clang++`, Clangd,
-  libclang 18 with its official Python bindings (`python3-clang-18` on Ubuntu),
-  and the C++17 standard library
+- for Multi-Agent: `clang++` with the C++17 standard library
 - a free [Hugging Face account](https://huggingface.co/join) to submit the result
 
 Clone the repository, then install it and the Hugging Face CLI:
@@ -220,34 +234,21 @@ For anything not in this list you write your own adapter. [Benchmark automation 
 
 ## Run and publish
 
-Choose the suite and whether you want a local or official observation.
+Choose whether you want a local or official observation.
 **These commands spend model credit and submit a result.** The automatic smoke
 check also calls the model. Confirm the scope and account before starting.
 
 ### Local observation
 
-Use the same command for either suite:
-
 ```sh
-# Original suite: all 226 tasks, default concurrency 10
-npm run benchmark -- run --local --suite explicit-edit \
+# All 226 tasks, default concurrency 10
+npm run benchmark -- run --local \
   --harness pi-default --model PROVIDER/MODEL --thinking low
-
-# Multi-Agent: all 71 tasks, fixed 15-agent team
-npm run benchmark -- run --local --suite explicit-edit-multi-agent \
-  --harness pi-default --model PROVIDER/MODEL --thinking high
 ```
 
-Each selected configuration first passes a one-task model/auth smoke check.
-The original suite then runs independent trials. Multi-Agent also prepares the
-renderer and proves the parallel schedule with scripted editors before measured
-agents start. It allows five corrections per failed barrier, keeps failed edits
-and histories, and stops when those corrections are exhausted. Legitimate early
-stops retain the accepted prefix; they are results, not runs to hide.
-
-The command exports and validates the common safe bundle, then opens a Dataset
-contribution. Local observations are marked `unverified`. Different configurations
-in a Multi-Agent matrix run as separate teams, sequentially.
+Each selected configuration first passes a one-task model/auth smoke check, then
+runs independent trials. The command exports and validates the common safe bundle,
+then opens a Dataset contribution. Local observations are marked `unverified`.
 
 ### Official observation
 
@@ -255,7 +256,7 @@ Official mode uses a registered preset and exact installed package versions.
 For example, replace `PI_VERSION` with the version you intend to measure:
 
 ```sh
-npm run benchmark -- run --official --suite explicit-edit \
+npm run benchmark -- run --official \
   --harness pi-default --model PROVIDER/MODEL --thinking low \
   --agent-version PI_VERSION
 ```
@@ -268,39 +269,28 @@ needed, uploads Pi and Hugging Face credentials as Actions secrets through stdin
 dispatches the workflow, and waits for acceptance. Approve those effects before
 running it. Credentials are never placed in command arguments.
 
-**Multi-Agent official activation is pending.** Its producer, policy and caller
-updates are prepared, but official runs require deployed approved pins and a
-matching suite release. Do not dispatch with older callers. See the
-[official release gate](docs/multi-agent.md#official-release-gate).
-
 Approved workflow results are marked `verified`. Both verified and unverified
 observations remain visible. Use `--caller-repository OWNER/REPO` for an existing
-caller or `--no-wait` to return after dispatch. Original-suite official runs can
-select `--task TASK_ID`; Multi-Agent always uses the whole workload.
+caller or `--no-wait` to return after dispatch, and `--task TASK_ID` to run one task.
 [Official community runs](docs/official-community-runs.md) explains signing,
 acceptance and submit-only recovery.
 
 ### Configuration and lower-level commands
 
-| Option                               | Meaning                                                                       |
-| ------------------------------------ | ----------------------------------------------------------------------------- |
-| `--suite`                            | Which benchmark to run; original Explicit Edit remains the default            |
-| `--harness`, `--model`, `--thinking` | The installed harness, exact selector and reasoning level                     |
-| `--config FILE`                      | Custom adapter or model × harness matrix, instead of a preset; local only     |
-| `--concurrency N`                    | Original-suite parallel trials, default 10; Multi-Agent accepts only 15       |
-| `--timeout-seconds N`                | Original-suite local delivery limit, default 120; unavailable for Multi-Agent |
+| Option                               | Meaning                                                                   |
+| ------------------------------------ | ------------------------------------------------------------------------- |
+| `--harness`, `--model`, `--thinking` | The installed harness, exact selector and reasoning level                 |
+| `--config FILE`                      | Custom adapter or model × harness matrix, instead of a preset; local only |
+| `--concurrency N`                    | Parallel trials, default 10                                               |
+| `--timeout-seconds N`                | Local delivery limit, default 120                                         |
 
 Local provider routes use `--provider-file` and `--env-file`; explicit credential
 files use `--auth-file`. Keep those files private.
 The [configuration guide](docs/running.md) covers runtime mounts, account routes
-and adapter details. The lower-level `benchmark:submit` command accepts
-`--suite` too. It applies the selected suite's policy, not one shared deadline
-or correction count.
-
-For model-free Multi-Agent preparation, read the [reference commands](docs/multi-agent.md#model-free-preparation-and-proof).
-For execution without automatic submission, use the common `raw-run`, `export`
-and `inspect` workflow in [development commands](docs/running.md#development-commands).
-Never pass an unsupported suite name or bypass readiness to start a run.
+and adapter details. For execution without automatic submission, use the common
+`raw-run`, `export` and `inspect` workflow in
+[development commands](docs/running.md#development-commands). Do not bypass
+readiness to start a run.
 
 ## What gets published
 
@@ -316,7 +306,7 @@ Once your run is accepted, you can show its score in your own README:
 [![Explicit Edit Benchmark](https://img.shields.io/endpoint?url=https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark/resolve/main/badges/pi-agent-ide-codemode.json&style=flat-square)](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-agent-ide-codemode%40latest)
 ```
 
-For the original suite, the Dataset publishes one badge per harness family under `badges/`, named after the family. These badges are not Multi-Agent Scores. A family's badge file appears after its first accepted observation. Clicking a badge opens the latest harness version’s card while keeping the full comparison visible. Badge endpoints use these family names:
+The Dataset publishes one badge per harness family under `badges/`, named after the family. Badges show original-suite Scores. A family's badge file appears after its first accepted observation. Clicking a badge opens the latest harness version’s card while keeping the full comparison visible. Badge endpoints use these family names:
 
 | Family                       | Badge                                                                                                                                                                                                                                                                                                                      |
 | ---------------------------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -342,7 +332,7 @@ npm run check
 
 It runs formatting, linting, type checks, the unit and integration tests, and one deterministic sandbox trial. It needs no paid model calls or GitHub API access.
 
-CI separately runs `npm run check:pins` to verify trusted commit revisions on GitHub. That online check is not required for local development, renderer preparation or benchmark runs.
+CI separately runs `npm run check:pins` to verify trusted commit revisions on GitHub. That online check is not required for local development or benchmark runs.
 
 ## Where to read more
 
@@ -354,10 +344,10 @@ CI separately runs `npm run check:pins` to verify trusted commit revisions on Gi
 | [Benchmark automation and public data](docs/benchmark-automation.md) | The config API, the normalized data format, and the Dataset views                    |
 | [Explicit Edit tasks](docs/tasks.md)                                 | Original task families, scales, languages and generation rules                       |
 | [Explicit Edit methodology](docs/methodology.md)                     | Original Score, byte-exact verification and recovery                                 |
-| [Multi-Agent run guide](docs/multi-agent.md)                         | Shared project, fixed team, dependency graph, preparation and run policy             |
-| [Multi-Agent results](docs/multi-agent-results.md)                   | Joint task credit, barrier/participant links and common statistics                   |
+| [Multi-Agent design](docs/multi-agent-checksum-design.md)            | Clusters, presets, scoring, and what each round of runs measured                     |
+| [Multi-Agent renderer suite](docs/multi-agent.md)                    | The earlier Multi-Agent version: a pinned renderer restored by a fixed team          |
+| [Multi-Agent renderer results](docs/multi-agent-results.md)          | Joint task credit, barrier/participant links and common statistics of that version   |
 | [Architecture](docs/architecture.md)                                 | Shared infrastructure, suite boundaries and accepted evidence                        |
-| [Multi-Agent checksum project](docs/multi-agent-checksum-design.md)  | Experimental: a generated C++ project, isolated and crowd runs, and their scores     |
 
 ## Skills for coding agents
 
@@ -373,4 +363,4 @@ These are instructions that a coding agent loads on its own rather than document
 | `add-benchmark-harness`         | Add an adapter for another agent CLI                                                                  |
 | `publish-benchmark-observation` | Select a registered suite, configure the run and publish its observation                              |
 | `review-benchmark-candidate`    | Review, validate, and accept a contributed result                                                     |
-| `prepare-checksum-harnesses`    | Rebuild the harness participants of experimental checksum runs on one subscription model              |
+| `prepare-checksum-harnesses`    | Rebuild the harness participants of Multi-Agent runs on one subscription model                        |
