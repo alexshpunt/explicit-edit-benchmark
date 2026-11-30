@@ -351,6 +351,7 @@ CI separately runs `npm run check:pins` to verify trusted commit revisions on Gi
 | [Multi-Agent run guide](docs/multi-agent.md)                         | Shared project, fixed team, dependency graph, preparation and run policy             |
 | [Multi-Agent results](docs/multi-agent-results.md)                   | Joint task credit, barrier/participant links and common statistics                   |
 | [Architecture](docs/architecture.md)                                 | Shared infrastructure, suite boundaries and accepted evidence                        |
+| [Multi-Agent checksum project](docs/multi-agent-checksum-design.md)  | Experimental: a generated C++ project, isolated and crowd runs, and their scores     |
 
 ## Skills for coding agents
 
@@ -366,3 +367,4 @@ These are instructions that a coding agent loads on its own rather than document
 | `add-benchmark-harness`         | Add an adapter for another agent CLI                                                                  |
 | `publish-benchmark-observation` | Select a registered suite, configure the run and publish its observation                              |
 | `review-benchmark-candidate`    | Review, validate, and accept a contributed result                                                     |
+| `prepare-checksum-harnesses`    | Rebuild the harness participants of experimental checksum runs on one subscription model              |

@@ -1,6 +1,11 @@
 # Multi-Agent checksum project: task design
 
-Status: draft for review. Nothing here is measured yet except where a result is cited.
+Status: experimental. The checksum runs (`scripts/multi-agent/checksum.mjs`) work
+with every adapter, but they are not a registered suite: `benchmark:submit` does
+not accept them and no result is published. One run per harness is not yet
+enough to rank harnesses, because the crowd score of one harness on one seed
+has varied by up to 40 points between runs. The rounds below record what each
+version measured.
 
 The next Multi-Agent version replaces the pinned renderer input with a generated C++
 project. A seed fixes one `main.cpp` whose functions add weighted contributions to a
