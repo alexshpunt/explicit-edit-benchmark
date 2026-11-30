@@ -71,6 +71,7 @@ export function parseRunOptions(args) {
   if (values.official === values.local)
     throw Error("Choose exactly one run mode: --official or --local");
   Object.assign(values, suiteRunOptions(values.suite, values));
+  let adapter;
   if (values.config) {
     if (values.harness || values.model)
       throw Error("Use --config or --harness/--model preset options, not both");
@@ -82,11 +83,11 @@ export function parseRunOptions(args) {
     values.provider ??= modelProvider;
     if (values.provider !== modelProvider)
       throw Error("Run provider must match the provider-qualified model id");
-    adapterDefinition(values.harness);
+    adapter = adapterDefinition(values.harness);
   }
   if (values.official && !values["agent-version"])
     throw Error("Official run requires the exact installed --agent-version");
-  if (values.official && values.harness === "pi-agent-ide" && !values["harness-version"])
+  if (values.official && adapter.extensionPackage && !values["harness-version"])
     throw Error("Pi Agent IDE requires the exact installed --harness-version");
   if (values.official && values.harness === "oh-my-pi-default" && !values["runtime-version"])
     throw Error("Oh My Pi requires the exact installed --runtime-version");
@@ -133,6 +134,7 @@ export async function runLocal(values, execute = command) {
     "model-file",
     "provider-file",
     "env-file",
+    "harness-version",
     "ide-package",
   ]) {
     if (values[option] !== undefined) args.push(`--${option}`, values[option]);

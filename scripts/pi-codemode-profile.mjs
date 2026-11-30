@@ -1,10 +1,10 @@
 import { writeFileSync, writeSync } from "node:fs";
 
-// Pi Agent IDE keeps diff, undo, ast_search and lsp_search deferred behind
-// tool_search, so they are not part of the active loadout it starts with.
+// Pi Agent IDE keeps diff, undo, ast_search and lsp_search deferred, so they are not
+// part of the active loadout it starts with. Whether tool_search is active depends on
+// the Pi Agent IDE version, so the profile does not require it.
 const ideTools = [
   "codemode",
-  "tool_search",
   "read",
   "write",
   "search",
@@ -23,7 +23,10 @@ const hashlineTools = ["read", "replace", "insert", "grep", "undo_last_change", 
  * variant without Bash keeps the same tools except Bash.
  */
 export const IDE_HARNESS_TOOLS = Object.freeze({
-  "pi-agent-ide-codemode": { required: [...ideTools, "bash"], forbidden: [] },
+  "pi-agent-ide-codemode": {
+    required: [...ideTools.slice(0, 2), "bash", ...ideTools.slice(2)],
+    forbidden: [],
+  },
   "pi-agent-ide-codemode-no-bash": { required: ideTools, forbidden: ["bash"] },
   "pi-hashline-edit-pro": { required: [...hashlineTools, "bash"], forbidden: ["edit"] },
   "pi-hashline-edit-pro-no-bash": { required: hashlineTools, forbidden: ["edit", "bash"] },
@@ -55,14 +58,19 @@ export function declaredToolNames(messages) {
 export default function codemodeProfile(pi) {
   const check = (phase, tools) => {
     const missing = missingProfileTools(tools);
+    const deferredTools = pi
+      .getAllTools?.()
+      ?.filter(({ name, exposure }) => exposure === "deferred" && !tools.includes(name))
+      .map(({ name }) => name)
+      .sort();
     writeFileSync(
       `${process.env.PI_CODING_AGENT_DIR}/codemode-profile.json`,
-      JSON.stringify({ phase, tools: [...tools].sort(), missing }) + "\n",
+      JSON.stringify({ phase, tools: [...tools].sort(), missing, deferredTools }) + "\n",
     );
     if (missing.length) {
       writeSync(
         2,
-        `Invalid ${process.env.RENDERER_PI_HARNESS} loadout (${phase}): missing or forbidden ${missing.join(", ")}\n`,
+        `Invalid ${process.env.RENDERER_PI_HARNESS ?? "pi-agent-ide-codemode"} loadout (${phase}): missing or forbidden ${missing.join(", ")}\n`,
       );
       // Lifecycle handler errors can be reported and ignored by Pi. This benchmark-only
       // process must stop instead; the runner terminates its remaining process group.
