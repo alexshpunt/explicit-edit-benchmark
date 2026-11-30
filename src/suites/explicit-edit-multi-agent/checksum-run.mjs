@@ -806,7 +806,10 @@ export async function runChecksumShared(
   {
     agents,
     options = {},
-    sandbox = "separate",
+    // One sandbox for the whole crowd, as on a machine where several agents work:
+    // one /tmp, so cross-process locks and shared language servers work between
+    // agents. "separate" gives every agent its own.
+    sandbox = "shared",
     notice = false,
     lifecycle = "per-delivery",
     signal,

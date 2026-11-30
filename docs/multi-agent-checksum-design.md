@@ -284,6 +284,14 @@ does with a session (`identity.schedule` is `fresh-agent-per-task`). The edits
 never touch the same text, so the reference does not depend on which agent takes
 which task or in what order they finish.
 
+The crowd shares one sandbox (`identity.sandbox` is `shared`): one `/tmp` and
+one process namespace, as on a machine where several agents work. A harness's
+cross-process locks and shared servers work between its agents: Pi Agent IDE's
+write lock and its single clangd live in `/tmp`. With `--sandbox separate` every
+agent gets its own `/tmp`, so neither is shared, and 25 Agent IDE agents start
+25 clangd processes and need about 11 GB instead of 6. Runs before 30 November
+2026 used `separate`.
+
 `--agent-lifecycle persistent` keeps a pool instead (`persistent-pool`): every
 agent starts and warms up before the first task, then keeps its session across the
 tasks it takes. It has to manage its own context, compaction included, and may

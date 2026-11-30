@@ -17,6 +17,8 @@ task of one queue starts as soon as an agent has finished, and the final file is
 graded against the reference. Every task gets a new agent, as in isolated-run, so
 every harness works under the same conditions; --agent-lifecycle persistent keeps
 a pool of N agents instead, each of which keeps its session across its tasks.
+The crowd shares one sandbox, with one /tmp and one process namespace, as on a
+machine where several agents work; --sandbox separate gives every agent its own.
 --preset hard|full sets the clusters, edits per variant and lines of a named run:
 full takes every cluster but a, 53 of them, and hard the 28 that failed most often,
 both in about 20,000 lines with 3 trap and 3 control edits per cluster; flags given
