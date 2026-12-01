@@ -24,7 +24,8 @@ export default defineConfig({
       animations: "disabled",
       caret: "hide",
       scale: "css",
-      threshold: 0,
+      // Ignore minor color rounding on composited edges, not changed pixels above it.
+      threshold: 0.1,
       maxDiffPixels: 0,
     },
   },

@@ -7,6 +7,14 @@ const results = (page) => page.getByRole("region", { name: "Runs", exact: true }
 const filters = (page) => page.locator("#filter-all:popover-open");
 const plot = (page) => page.locator(".pareto-panel");
 
+async function frameMatrix(page, panel) {
+  await page.mouse.move(0, 0);
+  await panel.evaluate((element) => {
+    window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - 72, behavior: "instant" });
+  });
+  await expect(page.locator("#matrix-scrollbar")).toHaveClass(/is-pinned/);
+}
+
 async function openExplorer(page, path = "/") {
   await page.goto(path);
   await expect(page.locator("#loader")).toBeHidden();
@@ -25,7 +33,7 @@ test("header, latest additions and footer", async ({ page }) => {
   await page.getByRole("button", { name: "View all", exact: true }).click();
   const additions = page.getByRole("dialog", { name: "All additions" });
   await expect(additions.getByRole("button", { name: exampleRun, exact: true })).toBeVisible();
-  await expect(page).toHaveScreenshot("additions-dialog.png");
+  await expect(additions).toHaveScreenshot("additions-dialog.png");
   await additions.getByRole("button", { name: "Close", exact: true }).click();
   await expect(page.locator("footer")).toHaveScreenshot("footer.png");
 });
@@ -46,7 +54,8 @@ test("matrix in ranked order, horizontally scrolled with its pinned scrollbar", 
   await openExplorer(page);
   const region = matrix(page);
   await expect(region.locator("thead th").nth(1)).toContainText("baseline-agent");
-  await expect(page.locator(".matrix-panel")).toHaveScreenshot("matrix-ranked.png");
+  await frameMatrix(page, page.locator(".matrix-panel"));
+  await expect(page).toHaveScreenshot("matrix-ranked.png");
 
   await region.evaluate((element) => {
     const rect = element.getBoundingClientRect();
@@ -65,14 +74,17 @@ test("matrix disclosures, alternate metric and baseline filter", async ({ page }
   await openExplorer(page);
   const panel = page.locator(".matrix-panel");
   await panel.getByText("How to read this matrix", { exact: true }).click();
-  await expect(panel.locator("details")).toHaveAttribute("open", "");
-  await expect(panel.locator("details")).toHaveScreenshot("matrix-guide-open.png");
+  const guide = panel.locator("details");
+  await expect(guide).toHaveAttribute("open", "");
+  await guide.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  await expect(guide).toHaveScreenshot("matrix-guide-open.png");
   await panel.getByText("How to read this matrix", { exact: true }).click();
 
   const atlas = panel.getByRole("button", { name: "Expand atlas provider × reasoning variants", exact: true });
   await atlas.click();
   await expect(panel.getByRole("button", { name: "Collapse atlas provider × reasoning variants", exact: true })).toBeVisible();
-  await expect(panel).toHaveScreenshot("matrix-model-expanded.png");
+  await frameMatrix(page, panel);
+  await expect(page).toHaveScreenshot("matrix-model-expanded.png");
 
   await panel.getByRole("button", { name: "Expand Others harnesses", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Collapse Others harnesses", exact: true })).toBeVisible();
@@ -93,7 +105,8 @@ test("matrix disclosures, alternate metric and baseline filter", async ({ page }
   await expect(panel.getByRole("button", { name: "p / ridge · xhigh", exact: true })).toBeVisible();
   await panel.getByRole("combobox", { name: "Matrix metric" }).selectOption("avgCost");
   await expect(panel.locator("#matrix-scale-label")).toHaveText("Average cost");
-  await expect(panel).toHaveScreenshot("matrix-all-routes-cost.png");
+  await frameMatrix(page, panel);
+  await expect(page).toHaveScreenshot("matrix-all-routes-cost.png");
 });
 
 test("Pareto axes, hover and keyboard focus", async ({ page }) => {
@@ -123,6 +136,7 @@ test("comparison selection, task families and tools", async ({ page }) => {
   const selection = page.getByRole("region", { name: "Selected comparison" });
   await expect(selection.locator("#task-families .selection-model")).toHaveCount(2);
   await expect(selection.locator("#tool-usage tbody")).toContainText("read");
+  await page.mouse.move(0, 0);
   await expect(selection).toHaveScreenshot("comparison.png");
   const dialog = details(page);
   await selection.getByRole("button", { name: "Replace all", exact: true }).click();
@@ -224,9 +238,9 @@ test("model run history, expanded series and verified run details", async ({ pag
   const evidence = dialog.getByRole("heading", { name: "Verified run evidence", exact: true });
   await expect(evidence).toBeVisible();
   await expect(dialog).toHaveScreenshot("run-details.png");
-  const verified = dialog.locator("section").filter({ has: evidence });
-  await verified.scrollIntoViewIfNeeded();
-  await expect(verified.getByText("Most used tools", { exact: true })).toBeInViewport();
+  const tools = dialog.getByText("Most used tools", { exact: true });
+  await tools.evaluate((label) => label.scrollIntoView({ block: "end", behavior: "instant" }));
+  await expect(tools).toBeInViewport();
   await expect(dialog).toHaveScreenshot("run-details-evidence.png");
 });
 
