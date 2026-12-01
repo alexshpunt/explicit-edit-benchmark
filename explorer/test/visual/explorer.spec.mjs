@@ -224,14 +224,18 @@ test("community cards and contributor evidence", async ({ page }) => {
   await expect(contributed).toHaveScreenshot("community-contributor-runs.png");
 });
 
-test("model run history, expanded series and verified run details", async ({ page }) => {
+test("model run history, expanded series and verified run details", async ({ page }, testInfo) => {
   await openExplorer(page, "/?reasoning=high");
   await page.getByRole("tab", { name: "Models", exact: true }).click();
   await page.getByRole("tabpanel").getByRole("button", { name: "atlas · high", exact: true }).click();
   const dialog = details(page);
   const history = dialog.locator(".configuration-history");
   await expect(history.getByRole("group", { name: "Published score history" })).toBeVisible();
-  await expect(dialog).toHaveScreenshot("model-details.png");
+  // Hosted x64 CPUs disagree on the antialiasing of the desktop dialog corners
+  // by up to ten pixels. Keep the budget local to this capture.
+  await expect(dialog).toHaveScreenshot("model-details.png", {
+    maxDiffPixels: testInfo.project.name.startsWith("desktop-") ? 12 : 0,
+  });
 
   const studio = history.locator('.history-runs[data-series-label="p / atlas · high · studio"]');
   await history.getByRole("button", { name: "p / atlas · high · studio", exact: true }).click();
