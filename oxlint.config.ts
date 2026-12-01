@@ -109,6 +109,8 @@ export default defineConfig({
     "**/node_modules/**",
     "**/dist/**",
     "leaderboard/vendor/**",
+    "explorer/vendor/gridjs-6.2.0.mjs",
+    "explorer/.space/**",
     "**/__fixtures__/**",
     "**/fixtures/**",
     "tools/oxlint/anti-slop/**",

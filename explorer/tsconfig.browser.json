@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "rootDir": ".",
+    "moduleDetection": "legacy",
+    "types": [],
+    "noEmit": false,
+    "noEmitOnError": true
+  },
+  "include": ["app.mts", "core.mts", "theme.ts", "modules/**/*.mts", "vendor/**/*.d.mts"]
+}

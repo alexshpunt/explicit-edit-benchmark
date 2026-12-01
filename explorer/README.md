@@ -30,33 +30,36 @@ the workflow can publish to the Space.
 
 ## Run locally
 
-From the benchmark checkout, run `cd explorer` before using the commands below. Previewing published results requires Node.js 24 and npm, Python 3, and network access to the public Dataset.
+From the benchmark checkout, run `cd explorer` before using the commands below. Previewing published results requires Node.js 24 and npm, and network access to the public Dataset.
 
 ```sh
+npm --prefix .. ci
 npm ci
+npm run build:static
 npm run build:snapshot
 npm run preview
 ```
 
-Open http://127.0.0.1:8768/. The preview server logs a periodic request to its root page. The snapshot build writes to `dist/`; serve the generated manifest and snapshots with the application files at the web root.
+Open http://127.0.0.1:8768/. The preview server logs a periodic request to its root page. Both build commands write to `dist/`, the static web root served by the preview. Neither TypeScript sources nor tests are shipped.
 
 ## Checks
 
 ```sh
+npm --prefix .. ci
 npm ci
 npm run check
 npx playwright install chromium
 npm run test:e2e
 ```
 
-`npm run check` checks JavaScript syntax and runs the Node.js tests. The browser tests use a small checksum-verified snapshot fixture; their artifacts are written to `.tmp/e2e-results/`. The [benchmark CI workflow](../.github/workflows/ci.yml) runs both checks.
+`npm run check` type-checks Explorer source and tests, stages the static artifact, and runs the Node.js tests. The browser tests use a small checksum-verified snapshot fixture; their artifacts are written to `.tmp/e2e-results/`. The [benchmark CI workflow](../.github/workflows/ci.yml) runs both checks.
 
 ## Visual checks
 
-Install the locked dependencies with `npm ci`, then run this from `explorer/` on a machine with Docker:
+Install the locked dependencies in both packages as shown above, then run this from `explorer/` on a machine with Docker:
 
 ```sh
-bash scripts/browser-in-container.sh npm run test:visual
+node scripts/browser-in-container.mts npm run test:visual
 ```
 
 Set `CONTAINER_ENGINE=podman` to use rootless Podman instead. CI uses the same
@@ -77,14 +80,14 @@ scenarios by passing a test name filter, then rerun the comparison without the
 update flag and commit the reviewed PNGs in `test/visual/baselines/`.
 
 ```sh
-bash scripts/browser-in-container.sh npm run test:visual -- --grep 'all three leaderboard tabs' --update-snapshots=changed
+node scripts/browser-in-container.mts npm run test:visual -- --grep 'all three leaderboard tabs' --update-snapshots=changed
 ```
 
 ## Project structure
 
-- `app.mjs` is the browser entry point; `core.mjs` contains shared data handling.
-- `modules/` contains interactive views and scoring logic. `modules/scoring.mjs` owns derived ratings.
+- `app.mts` is the browser entry point; `core.mts` contains shared data handling.
+- `modules/` contains interactive views and scoring logic. `modules/scoring.mts` owns derived ratings.
 - `styles/` contains the styles loaded by `index.html`.
-- `scripts/build-snapshot.mjs` builds the revision-pinned snapshot.
+- `scripts/build-snapshot.mts` builds the revision-pinned snapshot.
 
 Results should lead to their details, a useful filtered view or published evidence. Keep the Explorer tied to the checked Dataset snapshot and fetch a run's files only when that run is opened.
