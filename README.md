@@ -9,15 +9,24 @@
 <p align="center">
   <a href="https://github.com/alexshpunt/explicit-edit-benchmark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/alexshpunt/explicit-edit-benchmark/ci.yml?branch=main&label=CI%2FCD" alt="Explicit Edit Multi-Agent Benchmark: CI/CD status"></a>
   <a href="./LICENSE"><img src="https://img.shields.io/badge/license-MIT-blue.svg" alt="Explicit Edit Multi-Agent Benchmark: MIT license"></a>
-  <a href="docs/multi-agent-checksum-design.md"><img src="https://img.shields.io/badge/status-experimental-orange" alt="Explicit Edit Multi-Agent Benchmark: experimental"></a>
+  <a href="https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark"><img src="https://img.shields.io/badge/dataset-Hugging%20Face-f0c04a" alt="Explicit Edit Multi-Agent Benchmark: Hugging Face Dataset"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/leaderboard-Explorer-2f6fe4" alt="Explicit Edit Multi-Agent Benchmark: leaderboard"></a>
 </p>
 
+<!-- benchmark-badges:explicit-edit-multi-agent:start -->
+<p align="center">
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/suites-0-blue" alt="explicit-edit-multi-agent: 0 suites"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/runs-0-blue" alt="explicit-edit-multi-agent: 0 runs"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/contributors-0-blue" alt="explicit-edit-multi-agent: 0 contributors"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/observations-0-blue" alt="explicit-edit-multi-agent: 0 observations"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/models-0-blue" alt="explicit-edit-multi-agent: 0 models"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/configs-0-blue" alt="explicit-edit-multi-agent: 0 configs"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit-multi-agent"><img src="https://img.shields.io/badge/harnesses-0-blue" alt="explicit-edit-multi-agent: 0 harnesses"></a>
+</p>
+<!-- benchmark-badges:explicit-edit-multi-agent:end -->
+
 Multi-Agent tests whether a harness keeps its edits exact while other agents change
-the same file at the same time. It is **experimental**. Runs work with nine
-harnesses, but the suite is not registered: `benchmark:submit` does not accept its
-runs and no result is published. One run per harness is not yet enough to rank
-harnesses, because the crowd score of one harness on one seed has varied by up to
-40 points between runs.
+the same file at the same time.
 
 ### How it works
 
@@ -53,18 +62,12 @@ harness's job. The two runs give four numbers:
 
 ### Run it
 
-You need `clang++` with the C++17 standard library, and one private participant
-config per harness: the harness, its runtime, the model and a credential file. The
-`prepare-checksum-harnesses` skill builds configs for Pi with Bash only, Pi Agent
-IDE, Pi with pi-hashline-edit-pro, Codex CLI, Claude Code, GitHub Copilot CLI,
-OpenCode, Oh My Pi and Dirac, all on one subscription model. **Both runs spend
-model credit.** Twenty-five agents of some harnesses need 11 to 13 GB of memory.
+You need `clang++` with the C++17 standard library and one participant config per
+harness. The `prepare-checksum-harnesses` skill builds them for Pi, Pi Agent IDE,
+pi-hashline-edit-pro, Codex CLI, Claude Code, GitHub Copilot CLI, OpenCode,
+Oh My Pi and Dirac.
 
 ```sh
-# Write the start file, the reference and the task prompts of a seed (no model calls)
-node scripts/multi-agent/checksum.mjs show 7 NEW_DIRECTORY --preset hard
-
-# One observation: the isolated run, the shared run, then the score
 node scripts/multi-agent/checksum.mjs isolated-run 7 NEW_ISOLATED_RUN \
   --config PRIVATE_JSON --preset hard --allow-model-calls
 node scripts/multi-agent/checksum.mjs shared-run 7 NEW_SHARED_RUN \
@@ -72,10 +75,8 @@ node scripts/multi-agent/checksum.mjs shared-run 7 NEW_SHARED_RUN \
 node scripts/multi-agent/checksum.mjs compare 7 NEW_ISOLATED_RUN NEW_SHARED_RUN
 ```
 
-`--agent-lifecycle persistent` keeps one session per agent across its tasks, and
-`--sandbox separate` gives every agent its own sandbox. Both are for comparison
-runs only. The [design and evidence](docs/multi-agent-checksum-design.md) document
-every cluster, the scoring and what each round of runs measured.
+The [design](docs/multi-agent-checksum-design.md) documents every cluster and the
+scoring.
 
 <p align="center">
   <img src="assets/logo.png" alt="Explicit Edit 1.0" width="560">
@@ -116,12 +117,9 @@ There are 226 of them: replacements, insertions, deletions, copies, moves, large
 
 ## Shared setup and results
 
-The commands below run the original suite through the common CLI, harness adapters,
-model configuration, normalized statistics and publication path. Multi-Agent runs
-through its own script until it is registered as a suite. The badge block above
-counts only the original suite's published data: `suites` counts published
-benchmark versions and `contributors` counts attributed Dataset submitters. A
-scheduled Dataset-to-README sync refreshes it.
+Each badge block counts only that benchmark's published data. `suites` counts
+published benchmark versions; `contributors` counts attributed Dataset submitters.
+The scheduled Dataset-to-README sync refreshes both blocks.
 
 Results live in the [Benchmark Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)
 and the [Hugging Face Dataset](https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark).
