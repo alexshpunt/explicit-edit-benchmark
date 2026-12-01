@@ -4,7 +4,7 @@
 
 <h1 align="center">Explicit Edit Benchmark: Multi-Agent</h1>
 
-<p align="center">One generated C++ file. Hundreds of exact edits. 25 agents editing it at once.</p>
+<p align="center">25 agents make hundreds of exact edits in one generated C++ file at the same time.</p>
 
 <p align="center">
   <a href="https://github.com/alexshpunt/explicit-edit-benchmark/actions/workflows/ci.yml"><img src="https://img.shields.io/github/actions/workflow/status/alexshpunt/explicit-edit-benchmark/ci.yml?branch=main&label=CI%2FCD" alt="Explicit Edit Multi-Agent Benchmark: CI/CD status"></a>
@@ -57,8 +57,8 @@ harness's job. The two runs give four numbers:
 | ---------- | ----------------------------------------------------------------------------- |
 | Precision  | The share of edits done right alone                                           |
 | Resilience | Of the edits done right alone, the share that stay right in the crowd         |
-| Integrity  | The edits over the edits plus the untouched functions that the crowd damaged  |
-| Final      | Precision × resilience × integrity: the edits right in both runs, with damage |
+| Integrity  | The edits divided by the edits plus the untouched functions the crowd damaged |
+| Final      | Precision × resilience × integrity                                            |
 
 ### Run it
 
@@ -123,7 +123,7 @@ The scheduled Dataset-to-README sync refreshes both blocks.
 
 Results live in the [Benchmark Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)
 and the [Hugging Face Dataset](https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark).
-Run the suite with your own model and harness, then share the observation.
+Run either suite with your own model and harness, then share the observation.
 New task ideas and harness contributions are welcome.
 
 <!-- benchmark-community:start -->
@@ -343,8 +343,6 @@ CI separately runs `npm run check:pins` to verify trusted commit revisions on Gi
 | [Explicit Edit tasks](docs/tasks.md)                                 | Original task families, scales, languages and generation rules                       |
 | [Explicit Edit methodology](docs/methodology.md)                     | Original Score, byte-exact verification and recovery                                 |
 | [Multi-Agent design](docs/multi-agent-checksum-design.md)            | Clusters, presets, scoring, and what each round of runs measured                     |
-| [Multi-Agent renderer suite](docs/multi-agent.md)                    | The earlier Multi-Agent version: a pinned renderer restored by a fixed team          |
-| [Multi-Agent renderer results](docs/multi-agent-results.md)          | Joint task credit, barrier/participant links and common statistics of that version   |
 | [Architecture](docs/architecture.md)                                 | Shared infrastructure, suite boundaries and accepted evidence                        |
 
 ## Skills for coding agents
