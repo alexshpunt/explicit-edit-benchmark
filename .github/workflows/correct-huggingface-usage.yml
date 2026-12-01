@@ -32,17 +32,37 @@ concurrency:
 
 jobs:
   correct:
-    if: github.actor == github.repository_owner && github.ref == 'refs/heads/main'
+    if: >-
+      github.repository == 'alexshpunt/explicit-edit-benchmark' &&
+      github.ref == 'refs/heads/main' &&
+      github.actor == github.repository_owner
     runs-on: ubuntu-22.04
+    permissions:
+      contents: read
+      id-token: write
     timeout-minutes: 30
     outputs:
       dataset_changed: ${{ steps.correction.outputs.dataset_changed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "24"
+          package-manager-cache: false
+      - name: Require the canonical Dataset
+        env:
+          DATASET_REPOSITORY: ${{ inputs.dataset_repository }}
+        run: |
+          if [[ "$DATASET_REPOSITORY" != "alexshpunt/explicit-edit-benchmark" ]]; then
+            echo "::error::This workflow can only target alexshpunt/explicit-edit-benchmark."
+            exit 1
+          fi
       - run: npm ci
+      - name: Exchange GitHub identity for scoped Hugging Face token
+        id: publisher
+        run: node scripts/huggingface-dataset-oidc.mjs
       - name: Validate and correct existing observations
         id: correction
         env:
@@ -50,7 +70,7 @@ jobs:
           CORRECTION_REQUESTS: ${{ inputs.correction_requests }}
           DRY_RUN: ${{ inputs.dry_run }}
           EXPECTED_DATASET_REVISION: ${{ inputs.expected_dataset_revision }}
-          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+          HF_TOKEN: ${{ steps.publisher.outputs.token }}
         run: |
           set -euo pipefail
           result="$RUNNER_TEMP/usage-correction.json"

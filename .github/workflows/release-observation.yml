@@ -38,7 +38,7 @@ on:
         description: Contents of the Pi auth.json used for model access
         required: true
       hf_token:
-        description: Hugging Face token with write access to the dataset
+        description: Contributor's Hugging Face token for opening a pull request
         required: true
 
 permissions:
@@ -46,12 +46,21 @@ permissions:
 
 jobs:
   observe:
-    name: Run and accept release observation
+    name: Run and submit release observation
     continue-on-error: true
     runs-on: ubuntu-22.04
     timeout-minutes: 240
 
     steps:
+      - name: Require the canonical Dataset
+        env:
+          DATASET_REPOSITORY: ${{ inputs.dataset_repository }}
+        run: |
+          if [[ "$DATASET_REPOSITORY" != "alexshpunt/explicit-edit-benchmark" ]]; then
+            echo "::error::This workflow can only submit to alexshpunt/explicit-edit-benchmark."
+            exit 1
+          fi
+
       - name: Checkout benchmark
         uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
         with:
@@ -113,10 +122,9 @@ jobs:
           printf '%s' "$PI_AUTH_JSON" > "$RUNNER_TEMP/pi-auth.json"
           node -e 'JSON.parse(require("node:fs").readFileSync(process.argv[1], "utf8"))' "$RUNNER_TEMP/pi-auth.json"
 
-      - name: Run, submit, and accept observation
+      - name: Run and submit observation for canonical acceptance
         env:
           HF_TOKEN: ${{ secrets.hf_token }}
-          DATASET_REPOSITORY: ${{ inputs.dataset_repository }}
           HARNESS_VERSION: ${{ inputs.harness_version }}
           MODEL: ${{ inputs.model }}
           THINKING: ${{ inputs.thinking }}
@@ -139,11 +147,7 @@ jobs:
             --runtime "$PI_RUNTIME" | tee "$output"
           candidate_url="$(grep -Eo 'https://huggingface.co/datasets/[^ ]+/discussions/[0-9]+' "$output" | tail -1)"
           test -n "$candidate_url"
-          candidate_ref="${candidate_url##*/}"
-          npm run benchmark -- accept \
-            --repository "$DATASET_REPOSITORY" \
-            --candidate "$candidate_ref"
-          echo "Accepted benchmark observation from $candidate_url"
+          echo "Submitted benchmark observation for canonical acceptance: $candidate_url"
 
       - name: Remove credentials
         if: always()
