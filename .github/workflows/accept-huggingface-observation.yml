@@ -29,6 +29,8 @@ jobs:
   accept:
     runs-on: ubuntu-22.04
     timeout-minutes: 30
+    outputs:
+      dataset_changed: ${{ steps.acceptance.outputs.dataset_changed }}
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
@@ -54,37 +56,10 @@ jobs:
           fi
           output="$RUNNER_TEMP/community-acceptance.log"
           "${args[@]}" | tee "$output"
-          tail --lines=1 "$output" > "$RUNNER_TEMP/community-acceptance.json"
-          jq --exit-status . "$RUNNER_TEMP/community-acceptance.json" > /dev/null
-
-      - name: Notify Explorer about the published Dataset revision
-        env:
-          EXPLORER_DISPATCH_TOKEN: ${{ secrets.EXPLORER_DISPATCH_TOKEN }}
-          EXPLORER_REPOSITORY: alexshpunt/benchmark-explorer
-        run: |
-          set -euo pipefail
           result="$RUNNER_TEMP/community-acceptance.json"
-          if [[ "$(jq --raw-output '.changed // false' "$result")" != "true" ]]; then
-            echo "Dataset did not change; Explorer notification skipped." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          revision=$(jq --exit-status --raw-output .datasetRevision "$result")
-          if [[ -z "$EXPLORER_DISPATCH_TOKEN" ]]; then
-            echo "::warning::Dataset $revision was published, but EXPLORER_DISPATCH_TOKEN is not configured."
-            echo "Explorer notification skipped for Dataset revision $revision." >> "$GITHUB_STEP_SUMMARY"
-            exit 0
-          fi
-          payload=$(jq --compact-output \
-            '{event_type:"dataset-updated",client_payload:{datasetRevision:.datasetRevision,addedRuns:.addedRuns}}' \
-            "$result")
-          curl --fail-with-body --silent --show-error \
-            --request POST \
-            --header "Accept: application/vnd.github+json" \
-            --header "Authorization: Bearer $EXPLORER_DISPATCH_TOKEN" \
-            --header "X-GitHub-Api-Version: 2022-11-28" \
-            --data "$payload" \
-            "https://api.github.com/repos/$EXPLORER_REPOSITORY/dispatches"
-          echo "Requested Explorer refresh for Dataset revision $revision." >> "$GITHUB_STEP_SUMMARY"
+          tail --lines=1 "$output" > "$result"
+          changed=$(jq --exit-status . "$result" | jq --raw-output '.changed == true')
+          echo "dataset_changed=$changed" >> "$GITHUB_OUTPUT"
 
       - name: Summarize candidate acceptance
         if: always() && steps.acceptance.outcome != 'skipped'
@@ -107,3 +82,20 @@ jobs:
           if [[ "$(jq --raw-output .candidateClosed "$result")" = "false" ]]; then
             echo "::warning::Dataset commit succeeded, but the candidate PR could not be closed."
           fi
+
+  notify-explorer:
+    needs: accept
+    if: >-
+      !cancelled() &&
+      github.repository == 'alexshpunt/explicit-edit-benchmark' &&
+      github.ref == 'refs/heads/main' &&
+      inputs.dataset_repository == 'alexshpunt/explicit-edit-benchmark' &&
+      needs.accept.outputs.dataset_changed == 'true'
+    runs-on: ubuntu-24.04
+    permissions:
+      actions: write
+    steps:
+      - name: Request an Explorer deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run deploy-explorer.yml --repo "$GITHUB_REPOSITORY" --ref main
