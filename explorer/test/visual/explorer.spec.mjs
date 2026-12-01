@@ -15,6 +15,49 @@ async function expectDetailsScreenshot(dialog, name, testInfo) {
   await expect(dialog).toHaveScreenshot(name, { maxDiffPixels });
 }
 
+async function waitForStableScroll(target) {
+  await expect.poll(() => target.evaluate(async (element) => {
+    const containers = [];
+    for (let node = element; node; node = node.parentElement) containers.push(node);
+    const offsets = () => [
+      scrollX, scrollY, ...containers.flatMap((node) => [node.scrollLeft, node.scrollTop]),
+    ];
+    const before = offsets();
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    await nextFrame();
+    const first = offsets();
+    await nextFrame();
+    return offsets().every((value, index) => value === before[index] && value === first[index]);
+  }), { message: "Scroll offsets should remain unchanged for two frames" }).toBe(true);
+}
+
+async function framePareto(page, panel) {
+  // Wait for the leaderboard above the chart to acquire its final height.
+  const rankings = page.locator(".summary-leaderboards").getByRole("tabpanel");
+  await expect(rankings.locator("tbody button").first()).toBeVisible();
+  const toolbar = page.locator(".explorer-toolbar");
+  const gap = 48; // Keep the sticky toolbar and its shadow above the chart crop.
+  const top = await toolbar.evaluate((element) => element.offsetHeight) + gap;
+  await panel.evaluate((element, offset) => {
+    window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - offset, behavior: "instant" });
+  }, top);
+  await waitForStableScroll(panel);
+  await expect.poll(() => panel.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(top);
+}
+
+async function expectParetoScreenshot(page, panel, name) {
+  // A mobile chart is taller than the viewport. An element screenshot scrolls it
+  // again; a document-coordinate crop keeps the chosen scroll and focus state.
+  await waitForStableScroll(panel);
+  const clip = await panel.evaluate((element) => {
+    const { left, top, right, bottom } = element.getBoundingClientRect();
+    const x = Math.floor(left + scrollX);
+    const y = Math.floor(top + scrollY);
+    return { x, y, width: Math.ceil(right + scrollX) - x, height: Math.ceil(bottom + scrollY) - y };
+  });
+  await expect(page).toHaveScreenshot(name, { fullPage: true, clip });
+}
+
 async function frameMatrix(page, panel) {
   // Grid.js fills the table above the matrix asynchronously, after the snapshot is ready.
   const rankings = page.locator(".summary-leaderboards").getByRole("tabpanel");
@@ -24,12 +67,14 @@ async function frameMatrix(page, panel) {
   await panel.evaluate((element, top) => {
     window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - top, behavior: "instant" });
   }, offset);
+  await waitForStableScroll(panel);
   await expect.poll(() => panel.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(offset);
   await expect(page.locator("#matrix-scrollbar")).toHaveClass(/is-pinned/);
 }
 
 async function openExplorer(page, path = "/") {
   await page.goto(path);
+  await page.addStyleTag({ content: ":root, * { scroll-behavior: auto !important; }" });
   await expect(page.locator("#loader")).toBeHidden();
   await expect(page.locator("#load-status")).toHaveAttribute("data-kind", "ready");
   await page.evaluate(() => document.fonts.ready.then(() => undefined));
@@ -110,9 +155,12 @@ test("matrix in ranked order, horizontally scrolled with its pinned scrollbar", 
   const scrollbar = page.locator("#matrix-scrollbar");
   await expect(scrollbar).toHaveClass(/is-pinned/);
   const slider = page.getByRole("slider", { name: "Scroll matrix horizontally" });
-  await slider.press("End");
+  await waitForStableScroll(region);
+  await slider.evaluate((input) => input.focus({ preventScroll: true }));
+  await page.keyboard.press("End");
   await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
   await expect(slider).toBeFocused();
+  await waitForStableScroll(region);
   await expect(page).toHaveScreenshot("matrix-scrolled.png");
 });
 
@@ -123,6 +171,7 @@ test("matrix disclosures, alternate metric and baseline filter", async ({ page }
   const guide = panel.locator("details");
   await expect(guide).toHaveAttribute("open", "");
   await guide.evaluate((element) => element.scrollIntoView({ block: "center", behavior: "instant" }));
+  await waitForStableScroll(guide);
   await expect(guide).toHaveScreenshot("matrix-guide-open.png");
   await panel.getByText("How to read this matrix", { exact: true }).click();
 
@@ -134,16 +183,22 @@ test("matrix disclosures, alternate metric and baseline filter", async ({ page }
 
   await panel.getByRole("button", { name: "Expand Others harnesses", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Collapse Others harnesses", exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "Filter to terminal", exact: true }).scrollIntoViewIfNeeded();
+  const harnessTarget = panel.getByRole("button", { name: "Filter to terminal", exact: true });
+  await harnessTarget.scrollIntoViewIfNeeded();
+  await waitForStableScroll(harnessTarget);
   await expect(page).toHaveScreenshot("matrix-harness-group-expanded.png");
 
   await panel.getByRole("button", { name: "Expand pi-extensions harnesses", exact: true }).click();
-  await panel.getByRole("button", { name: "Filter to pi-proof", exact: true }).scrollIntoViewIfNeeded();
+  const extensionsTarget = panel.getByRole("button", { name: "Filter to pi-proof", exact: true });
+  await extensionsTarget.scrollIntoViewIfNeeded();
+  await waitForStableScroll(extensionsTarget);
   await expect(page).toHaveScreenshot("matrix-extensions-expanded.png");
 
   await panel.getByRole("button", { name: "Expand studio versions", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Collapse studio versions", exact: true })).toBeVisible();
-  await panel.getByRole("button", { name: "studio 1", exact: true }).scrollIntoViewIfNeeded();
+  const versionsTarget = panel.getByRole("button", { name: "studio 1", exact: true });
+  await versionsTarget.scrollIntoViewIfNeeded();
+  await waitForStableScroll(versionsTarget);
   await expect(page).toHaveScreenshot("matrix-versions-expanded.png");
 
   await panel.getByRole("checkbox", { name: "Baseline routes only" }).uncheck();
@@ -159,19 +214,24 @@ test("Pareto axes, hover and keyboard focus", async ({ page }) => {
   await openExplorer(page);
   const panel = plot(page);
   await expect(panel.locator(".pareto-frontier-point").first()).toBeVisible();
-  await expect(panel).toHaveScreenshot("pareto-price.png");
+  await framePareto(page, panel);
+  await expectParetoScreenshot(page, panel, "pareto-price.png");
   const point = panel.getByRole("button", { name: /^p \/ atlas · high · studio.*Repeated full runs/ });
+  const tooltip = panel.locator("#pareto-tip");
   await point.hover();
-  await expect(panel.locator("#pareto-tip")).toBeVisible();
-  await expect(panel.locator("#pareto-tip")).toContainText("studio");
-  await expect(panel).toHaveScreenshot("pareto-hover.png");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("studio");
+  await expectParetoScreenshot(page, panel, "pareto-hover.png");
 
-  await panel.getByRole("combobox", { name: "Pareto horizontal axis" }).selectOption("tokens");
   await page.mouse.move(0, 0);
-  await point.focus();
+  await panel.getByRole("combobox", { name: "Pareto horizontal axis" }).selectOption("tokens");
+  await expect(point).toHaveAccessibleName(/full-run tokens/);
+  await framePareto(page, panel);
+  await point.evaluate((mark) => mark.focus({ preventScroll: true }));
   await expect(point).toBeFocused();
-  await expect(panel.locator("#pareto-tip")).toContainText("tokens");
-  await expect(panel).toHaveScreenshot("pareto-tokens-focus.png");
+  await expect(tooltip).toBeVisible();
+  await expect(tooltip).toContainText("tokens");
+  await expectParetoScreenshot(page, panel, "pareto-tokens-focus.png");
 });
 
 test("comparison selection, task families and tools", async ({ page }, testInfo) => {
@@ -239,6 +299,7 @@ test("runs table, column settings, sorting and numeric range filter", async ({ p
   await range.getByLabel("Minimum", { exact: true }).fill("70");
   await range.getByLabel("Maximum", { exact: true }).fill("90");
   await expect(range.getByLabel("Maximum", { exact: true })).toBeFocused();
+  await waitForStableScroll(range);
   await expect(page).toHaveScreenshot("range-filter-open.png");
   await range.getByRole("button", { name: "Apply", exact: true }).click();
   await expect(range).toBeHidden();
@@ -279,6 +340,7 @@ test("model run history, expanded series and verified run details", async ({ pag
   await expect(studio).toHaveAttribute("open", "");
   const run = studio.getByRole("button", { name: new RegExp(`${exampleRun}$`) });
   await run.scrollIntoViewIfNeeded();
+  await waitForStableScroll(run);
   await expectDetailsScreenshot(dialog, "run-history-expanded.png", testInfo);
   await run.click();
   await expect(dialog.getByRole("heading", { name: `Run: ${exampleRun}`, exact: true })).toBeVisible();
@@ -288,6 +350,7 @@ test("model run history, expanded series and verified run details", async ({ pag
   const tools = dialog.getByText("read (10), replace (4)", { exact: true });
   await tools.evaluate((label) => label.scrollIntoView({ block: "end", behavior: "instant" }));
   await expect(tools).toBeInViewport();
+  await waitForStableScroll(tools);
   await expectDetailsScreenshot(dialog, "run-details-evidence.png", testInfo);
 });
 
