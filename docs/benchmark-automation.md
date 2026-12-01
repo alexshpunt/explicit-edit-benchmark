@@ -227,4 +227,9 @@ A full snapshot/rebuild is an explicit recovery operation, not normal candidate
 acceptance. Production credentials stay on the workflow; contributors use their
 own account to submit, never a maintainer token.
 
-After a real Dataset change, acceptance sends a `dataset-updated` repository dispatch to `alexshpunt/benchmark-explorer`. Configure `EXPLORER_DISPATCH_TOKEN` as a repository secret with permission to dispatch events to that repository. Prefer a short-lived GitHub App token with only the required repository access. Dry runs and duplicate candidates do not send an event. If the secret is absent, publication still succeeds and the workflow records a warning so the Explorer's scheduled revision check can recover.
+After acceptance or a usage correction commits a change to the public Dataset,
+the workflow requests a run of [Deploy Explorer Space](../.github/workflows/deploy-explorer.yml)
+on `main` in this repository. It uses the built-in GitHub Actions token, not a
+cross-repository secret. Dry runs, duplicate candidates, and corrections that
+make no changes do not request a deployment. If dispatch fails, the Explorer's
+scheduled revision check can pick up the published change.

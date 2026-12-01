@@ -8,7 +8,25 @@ The Explorer presents accepted results from the public [benchmark Dataset](https
 
 Each deployment uses a snapshot pinned to a Dataset revision. The build downloads the published Explorer summary, verifies its SHA-256 digest and creates a content-addressed snapshot. The browser uses that snapshot for ordinary navigation. When you open a run, it fetches only that run's evidence from the same Dataset revision and verifies the published checksums.
 
-The deployment workflow checks for Dataset updates and publishes the application and snapshot to the Hugging Face Space. Accepted data and exclusions are maintained in the Dataset, not edited by the Explorer.
+[Deploy Explorer Space](../.github/workflows/deploy-explorer.yml) builds from
+this directory and publishes to the Hugging Face Space. It runs after a push to
+`main` that changes `explorer/`, after a successful Dataset update, and on
+manual dispatch. It also checks for missed changes every 15 minutes. A scheduled
+run skips the build if the live Dataset revision and Explorer source tree already
+match. Accepted data and exclusions are maintained in the Dataset, not edited by
+the Explorer.
+
+Before publishing, the workflow runs the Explorer's unit, browser, and visual
+tests. It stages a checked snapshot and verifies that the Space serves both the
+expected Dataset revision in `snapshot-manifest.json` and the run ID, attempt,
+and Explorer tree in `deployment.json`.
+
+The uploader uses a short-lived Hugging Face token scoped to
+`spaces/alexshpunt/benchmark-explorer`. In the Space's settings, add a
+[Trusted Publisher](https://huggingface.co/docs/hub/trusted-publishers) for
+GitHub Actions with repository `alexshpunt/explicit-edit-benchmark`, branch
+`main`, and workflow `deploy-explorer.yml`. Leave **Read-only** unchecked so
+the workflow can publish to the Space.
 
 ## Run locally
 
@@ -43,9 +61,13 @@ bash scripts/browser-in-container.sh npm run test:visual
 
 Set `CONTAINER_ENGINE=podman` to use rootless Podman instead. CI uses the same
 digest-pinned Linux x86-64 Playwright image for Chromium and its system fonts.
-The suite uses a fixed local fixture with no network access. It checks light and
+The suite uses a fixed local fixture with no network access. Its Chromium
+profile uses software rendering without CPU-specific Skia paths or subpixel
+text. These settings apply only to visual tests. The suite checks light and
 dark at both desktop and mobile widths, and writes screenshot diffs to
-`.tmp/visual-results/`.
+`.tmp/visual-results/`. The desktop model-details dialog permits up to twelve
+changed pixels for corner antialiasing across CPUs. All other screenshots allow
+zero pixels beyond the existing per-pixel color threshold.
 
 For an intended visual change, review the diffs first. Update just the affected
 scenarios by passing a test name filter, then rerun the comparison without the
@@ -61,6 +83,5 @@ bash scripts/browser-in-container.sh npm run test:visual -- --grep 'all three le
 - `modules/` contains interactive views and scoring logic. `modules/scoring.mjs` owns derived ratings.
 - `styles/` contains the styles loaded by `index.html`.
 - `scripts/build-snapshot.mjs` builds the revision-pinned snapshot.
-- `.github/workflows/deploy.yml` is the archived deployment workflow. The [standalone Explorer repository](https://github.com/alexshpunt/benchmark-explorer) continues to deploy the Space.
 
 Results should lead to their details, a useful filtered view or published evidence. Keep the Explorer tied to the checked Dataset snapshot and fetch a run's files only when that run is opened.
