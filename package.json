@@ -20,7 +20,7 @@
     "check": "npm run format:check && npm run lint && npm run typecheck && npm test && npm run test:integration",
     "check:pins": "node scripts/check-workflow-pins.mjs",
     "release:official": "node scripts/release-official-workflow.mjs",
-    "lint": "oxlint --deny-warnings .",
+    "lint": "oxlint --deny-warnings --ignore-pattern 'explorer/**' .",
     "typecheck": "tsc --noEmit && tsc --noEmit -p src/replay/viewer/tsconfig.json",
     "format": "oxfmt --write .",
     "format:check": "oxfmt --check ."

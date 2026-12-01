@@ -35,3 +35,19 @@ jobs:
         run: |
           python3 -m pip install datasets==4.8.3
           HF_HUB_OFFLINE=1 python3 test/huggingface-viewer.py
+  explorer:
+    name: Explorer checks
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    defaults:
+      run:
+        working-directory: explorer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        with:
+          node-version: "24"
+      - run: npm ci --registry=https://registry.npmjs.org
+      - run: npm run check
+      - run: npx playwright install --with-deps chromium
+      - run: npm run test:e2e
