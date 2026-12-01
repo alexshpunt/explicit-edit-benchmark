@@ -317,6 +317,7 @@ function datasetCard({
     "**Source code and benchmark runner:** [GitHub — Explicit Edit Benchmark](https://github.com/alexshpunt/explicit-edit-benchmark)",
     "",
     "**[Open the interactive Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)** to compare agents, harnesses, models, versions, reasoning modes, correctness, recovery, time, cost and tokens.",
+    "The [Explorer source](https://github.com/alexshpunt/explicit-edit-benchmark/tree/main/explorer) lives in the benchmark repository.",
     "",
     ...(models.length
       ? [

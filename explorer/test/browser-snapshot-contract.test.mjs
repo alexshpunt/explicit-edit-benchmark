@@ -17,7 +17,10 @@ test("browser loads one run detail package only through the opened-run path", as
 test("published page includes every split browser asset", async () => {
   const html = await readFile(new URL("../index.html", import.meta.url), "utf8");
   const app = await readFile(new URL("../app.mjs", import.meta.url), "utf8");
-  const workflow = await readFile(new URL("../.github/workflows/deploy.yml", import.meta.url), "utf8");
+  const workflow = await readFile(
+    new URL("../../.github/workflows/deploy-explorer.yml", import.meta.url),
+    "utf8",
+  );
   const styles = [...html.matchAll(/href="\.\/(styles\/[^\"]+\.css)"/g)]
     .map((match) => match[1]);
   const modules = [...app.matchAll(/from "\.\/(modules\/[^\"]+\.mjs)"/g)]
@@ -25,7 +28,7 @@ test("published page includes every split browser asset", async () => {
   assert.ok(styles.length > 0);
   assert.ok(modules.length > 0);
   await Promise.all([...styles, ...modules].map((path) => access(new URL(`../${path}`, import.meta.url))));
-  assert.match(workflow, /cp -R modules styles \.space\//);
+  assert.match(workflow, /cp -R app\.mjs core\.mjs index\.html modules styles vendor "\$space\//);
 });
 
 test("summary and run tables keep their intended page order", async () => {

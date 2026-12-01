@@ -123,6 +123,7 @@ The scheduled Dataset-to-README sync refreshes both blocks.
 
 Results live in the [Benchmark Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)
 and the [Hugging Face Dataset](https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark).
+The [Explorer source](explorer/) lives in this repository.
 Run either suite with your own model and harness, then share the observation.
 New task ideas and harness contributions are welcome.
 
