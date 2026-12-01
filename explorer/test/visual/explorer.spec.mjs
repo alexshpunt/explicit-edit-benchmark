@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { expect, test } from "@playwright/test";
 import { exampleRun, routeFixture } from "./visual-fixture.mjs";
 
@@ -6,6 +7,7 @@ const details = (page) => page.locator("#cell-details");
 const results = (page) => page.getByRole("region", { name: "Runs", exact: true });
 const filters = (page) => page.locator("#filter-all:popover-open");
 const plot = (page) => page.locator(".pareto-panel");
+const leaderboardScreenshotStyle = fileURLToPath(new URL("./leaderboard-screenshot.css", import.meta.url));
 
 async function expectDetailsScreenshot(dialog, name, testInfo) {
   // Hosted x64 CPUs disagree by up to ten pixels at the desktop dialog corners.
@@ -52,12 +54,45 @@ test("header, latest additions and footer", async ({ page }) => {
 test("all three leaderboard tabs", async ({ page }) => {
   await openExplorer(page);
   const board = page.locator(".summary-leaderboards");
-  for (const [tab, file] of [["Model + harness", "combinations"], ["Models", "models"], ["Harnesses", "harnesses"]]) {
+  const tabs = [
+    ["Model + harness", "combinations", ["#", "Model", "Harness", "Version", "Score", "Runs"]],
+    ["Models", "models", ["#", "Model", "Score", "Harnesses", "Runs"]],
+    ["Harnesses", "harnesses", ["#", "Harness", "Score", "Routes", "Runs"]],
+  ];
+  for (const [tab, file, labels] of tabs) {
     const button = board.getByRole("tab", { name: tab, exact: true });
     if (tab !== "Model + harness") await button.click();
     await expect(button).toHaveAttribute("aria-selected", "true");
-    await expect(board.getByRole("tabpanel").getByRole("gridcell").first()).toBeVisible();
-    await expect(board).toHaveScreenshot(`leaderboard-${file}.png`);
+    const panel = board.getByRole("tabpanel");
+    await expect(panel.getByRole("gridcell").first()).toBeVisible();
+    await expect(panel.locator(".gridjs-th-content")).toHaveText(labels);
+    await expect(board).toHaveScreenshot(`leaderboard-${file}.png`, {
+      stylePath: leaderboardScreenshotStyle,
+    });
+
+    // The screenshot style is gone. Check the real sticky headers while the rows scroll.
+    const { before, after, rowMovement, scrollTop } = await panel.evaluate((element) => {
+      const headers = [...element.querySelectorAll("th")];
+      const row = element.querySelector("tbody tr");
+      const positions = () => headers.map((header) => {
+        const { left, top } = header.getBoundingClientRect();
+        return { left, top, position: getComputedStyle(header).position };
+      });
+      const before = positions();
+      const rowTop = row.getBoundingClientRect().top;
+      element.scrollTop = element.clientHeight;
+      const after = positions();
+      const rowMovement = rowTop - row.getBoundingClientRect().top;
+      const { scrollTop } = element;
+      element.scrollTop = 0;
+      return { before, after, rowMovement, scrollTop };
+    });
+    expect(scrollTop).toBeGreaterThan(0);
+    expect(rowMovement).toBe(scrollTop);
+    expect(before.map(({ position }) => position)).toEqual(labels.map(() => "sticky"));
+    const leftEdges = before.map(({ left }) => left);
+    expect(leftEdges).toEqual(leftEdges.toSorted((a, b) => a - b));
+    expect(after).toEqual(before);
   }
 });
 

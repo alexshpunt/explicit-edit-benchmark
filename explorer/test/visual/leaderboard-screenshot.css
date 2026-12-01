@@ -1,0 +1,5 @@
+/* Chromium can paint the same fractional-width sticky headers through two
+   compositor paths. Use the in-flow paint only for leaderboard screenshots. */
+.summary-table-panel .gridjs-th {
+  position: relative;
+}
