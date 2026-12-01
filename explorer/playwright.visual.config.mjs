@@ -32,6 +32,15 @@ export default defineConfig({
   use: {
     baseURL,
     browserName: "chromium",
+    launchOptions: {
+      // Use software rendering without CPU-specific Skia paths or subpixel text.
+      args: [
+        "--disable-gpu",
+        "--disable-skia-runtime-opts",
+        "--disable-font-subpixel-positioning",
+        "--disable-lcd-text",
+      ],
+    },
     deviceScaleFactor: 1,
     locale: "en-US",
     timezoneId: "UTC",
