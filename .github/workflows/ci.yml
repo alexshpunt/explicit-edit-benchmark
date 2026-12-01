@@ -50,7 +50,7 @@ jobs:
       - run: npm ci --registry=https://registry.npmjs.org
       - run: npm run check
       - name: Check browser behavior and visual baselines
-        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual'
+        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual -- --repeat-each=5'
       - name: Save visual diffs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
