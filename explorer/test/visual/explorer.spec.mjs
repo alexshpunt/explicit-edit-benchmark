@@ -7,6 +7,12 @@ const results = (page) => page.getByRole("region", { name: "Runs", exact: true }
 const filters = (page) => page.locator("#filter-all:popover-open");
 const plot = (page) => page.locator(".pareto-panel");
 
+async function expectDetailsScreenshot(dialog, name, testInfo) {
+  // Hosted x64 CPUs disagree by up to ten pixels at the desktop dialog corners.
+  const maxDiffPixels = testInfo.project.name.startsWith("desktop-") ? 12 : 0;
+  await expect(dialog).toHaveScreenshot(name, { maxDiffPixels });
+}
+
 async function frameMatrix(page, panel) {
   // Grid.js fills the table above the matrix asynchronously, after the snapshot is ready.
   const rankings = page.locator(".summary-leaderboards").getByRole("tabpanel");
@@ -133,7 +139,7 @@ test("Pareto axes, hover and keyboard focus", async ({ page }) => {
   await expect(panel).toHaveScreenshot("pareto-tokens-focus.png");
 });
 
-test("comparison selection, task families and tools", async ({ page }) => {
+test("comparison selection, task families and tools", async ({ page }, testInfo) => {
   await openExplorer(page, "/?reasoning=high");
   const region = matrix(page);
   await region.getByRole("button", { name: /^p \/ atlas · high\. baseline-agent@1\./ }).click();
@@ -146,15 +152,15 @@ test("comparison selection, task families and tools", async ({ page }) => {
   const dialog = details(page);
   await selection.getByRole("button", { name: "Replace all", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Task family: Replace all", exact: true })).toBeVisible();
-  await expect(dialog).toHaveScreenshot("task-family-details.png");
+  await expectDetailsScreenshot(dialog, "task-family-details.png", testInfo);
   await dialog.getByRole("button", { name: "replace-all-task-1", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Task: replace-all-task-1", exact: true })).toBeVisible();
-  await expect(dialog).toHaveScreenshot("task-details.png");
+  await expectDetailsScreenshot(dialog, "task-details.png", testInfo);
   await dialog.getByRole("button", { name: "Close details" }).click();
 
   await selection.getByRole("button", { name: "read", exact: true }).click();
   await expect(dialog.getByRole("heading", { name: "Tool: read", exact: true })).toBeVisible();
-  await expect(dialog).toHaveScreenshot("tool-details.png");
+  await expectDetailsScreenshot(dialog, "tool-details.png", testInfo);
 });
 
 test("filter categories, applied chip and filtered matrix", async ({ page }) => {
@@ -231,35 +237,31 @@ test("model run history, expanded series and verified run details", async ({ pag
   const dialog = details(page);
   const history = dialog.locator(".configuration-history");
   await expect(history.getByRole("group", { name: "Published score history" })).toBeVisible();
-  // Hosted x64 CPUs disagree on the antialiasing of the desktop dialog corners
-  // by up to ten pixels. Keep the budget local to this capture.
-  await expect(dialog).toHaveScreenshot("model-details.png", {
-    maxDiffPixels: testInfo.project.name.startsWith("desktop-") ? 12 : 0,
-  });
+  await expectDetailsScreenshot(dialog, "model-details.png", testInfo);
 
   const studio = history.locator('.history-runs[data-series-label="p / atlas · high · studio"]');
   await history.getByRole("button", { name: "p / atlas · high · studio", exact: true }).click();
   await expect(studio).toHaveAttribute("open", "");
   const run = studio.getByRole("button", { name: new RegExp(`${exampleRun}$`) });
   await run.scrollIntoViewIfNeeded();
-  await expect(dialog).toHaveScreenshot("run-history-expanded.png");
+  await expectDetailsScreenshot(dialog, "run-history-expanded.png", testInfo);
   await run.click();
   await expect(dialog.getByRole("heading", { name: `Run: ${exampleRun}`, exact: true })).toBeVisible();
   const evidence = dialog.getByRole("heading", { name: "Verified run evidence", exact: true });
   await expect(evidence).toBeVisible();
-  await expect(dialog).toHaveScreenshot("run-details.png");
+  await expectDetailsScreenshot(dialog, "run-details.png", testInfo);
   const tools = dialog.getByText("read (10), replace (4)", { exact: true });
   await tools.evaluate((label) => label.scrollIntoView({ block: "end", behavior: "instant" }));
   await expect(tools).toBeInViewport();
-  await expect(dialog).toHaveScreenshot("run-details-evidence.png");
+  await expectDetailsScreenshot(dialog, "run-details-evidence.png", testInfo);
 });
 
-test("run table metric details and distribution", async ({ page }) => {
+test("run table metric details and distribution", async ({ page }, testInfo) => {
   await openExplorer(page, "/?reasoning=high");
   await results(page).locator('tbody td[data-column-id="totalCost($)"] button').first().click();
   const dialog = details(page);
   await expect(dialog.locator(".distribution-track")).toBeVisible();
-  await expect(dialog).toHaveScreenshot("metric-details.png");
+  await expectDetailsScreenshot(dialog, "metric-details.png", testInfo);
 });
 
 test("no matching configurations", async ({ page }) => {
