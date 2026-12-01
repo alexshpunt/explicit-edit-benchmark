@@ -1,0 +1,163 @@
+---
+name: Deploy Explorer Space
+
+"on":
+  push:
+    branches: [main]
+    paths: ["explorer/**"]
+  workflow_dispatch:
+  schedule:
+    - cron: "7,22,37,52 * * * *"
+
+permissions:
+  contents: read
+
+concurrency:
+  group: benchmark-explorer-space
+  cancel-in-progress: false
+
+env:
+  DATASET_REPOSITORY: alexshpunt/explicit-edit-benchmark
+  SPACE_REPOSITORY: alexshpunt/benchmark-explorer
+  SPACE_URL: https://alexshpunt-benchmark-explorer.static.hf.space
+
+jobs:
+  deploy:
+    if: github.repository == 'alexshpunt/explicit-edit-benchmark' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    defaults:
+      run:
+        working-directory: explorer
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          # Pending deploys can be replaced. Use main regardless of what queued this run.
+          ref: main
+          persist-credentials: false
+      - name: Resolve deployment sources
+        id: source
+        run: |
+          set -euo pipefail
+          revision=$(curl -fsS --max-time 20 \
+            "https://huggingface.co/api/datasets/$DATASET_REPOSITORY/revision/main" \
+            | jq -er '.sha | select(test("^[a-f0-9]{40}$"))')
+          tree=$(git rev-parse HEAD:explorer)
+          build=true
+          if [[ "$GITHUB_EVENT_NAME" == schedule ]]; then
+            published=$(curl -fsS --max-time 20 "$SPACE_URL/snapshot-manifest.json" \
+              | jq -er .revision) || published=""
+            deployed_tree=$(curl -fsS --max-time 20 "$SPACE_URL/deployment.json" \
+              | jq -er .explorerTree) || deployed_tree=""
+            if [[ "$published" == "$revision" && "$deployed_tree" == "$tree" ]]; then
+              echo "Explorer tree $tree and Dataset revision $revision are already deployed."
+              build=false
+            fi
+          fi
+          printf 'revision=%s\ntree=%s\nbuild=%s\n' "$revision" "$tree" "$build" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
+        if: steps.source.outputs.build == 'true'
+        with:
+          node-version: "24"
+          package-manager-cache: false
+      - if: steps.source.outputs.build == 'true'
+        run: npm ci --registry=https://registry.npmjs.org
+      - if: steps.source.outputs.build == 'true'
+        run: npm run check
+      - name: Check browser behavior and visual baselines
+        if: steps.source.outputs.build == 'true'
+        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual'
+      - name: Save visual diffs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: explorer-visual-diffs
+          path: explorer/.tmp/visual-results/**/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
+
+      - name: Build and stage the static Space
+        if: steps.source.outputs.build == 'true'
+        env:
+          DATASET_REVISION: ${{ steps.source.outputs.revision }}
+          EXPLORER_TREE: ${{ steps.source.outputs.tree }}
+        run: |
+          set -euo pipefail
+          dist="$RUNNER_TEMP/explorer-dist"
+          space="$RUNNER_TEMP/explorer-space"
+          npm run build:snapshot -- "$dist"
+          jq -e --arg revision "$DATASET_REVISION" '.revision == $revision' "$dist/snapshot-manifest.json" > /dev/null
+          mkdir "$space"
+          cp -R app.mjs core.mjs index.html modules styles vendor "$space/"
+          cp -R "$dist/snapshot-manifest.json" "$dist/snapshots" "$space/"
+          cp SPACE.md "$space/README.md"
+          jq -n --arg tree "$EXPLORER_TREE" --arg run "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" \
+            '{explorerTree: $tree, run: $run}' > "$space/deployment.json"
+      - name: Install Hugging Face Hub uploader
+        if: steps.source.outputs.build == 'true'
+        run: |
+          python3 -m venv "$RUNNER_TEMP/hub"
+          "$RUNNER_TEMP/hub/bin/python" -m pip install huggingface_hub==1.33.0
+      - name: Publish the static Space
+        id: publish
+        if: steps.source.outputs.build == 'true'
+        env:
+          DATASET_REVISION: ${{ steps.source.outputs.revision }}
+          HF_TOKEN: ${{ secrets.HF_TOKEN }}
+        run: |
+          set -euo pipefail
+          if [[ -z "$HF_TOKEN" ]]; then
+            echo '::error::HF_TOKEN with write access to the Space is not configured.'
+            exit 1
+          fi
+          parent=$(curl -fsS --max-time 20 \
+            "https://huggingface.co/api/spaces/$SPACE_REPOSITORY/revision/main" \
+            | jq -er '.sha | select(test("^[a-f0-9]{40}$"))')
+          current=$(curl -fsS --max-time 20 \
+            "https://huggingface.co/api/datasets/$DATASET_REPOSITORY/revision/main" \
+            | jq -er '.sha | select(test("^[a-f0-9]{40}$"))')
+          if [[ "$current" != "$DATASET_REVISION" ]]; then
+            echo "Dataset advanced to $current during the build; the next deploy will use it."
+            exit 0
+          fi
+          "$RUNNER_TEMP/hub/bin/python" - "$parent" <<'PY'
+          import os
+          import sys
+          from pathlib import Path
+
+          from huggingface_hub import HfApi
+
+          commit = HfApi().upload_folder(
+              folder_path=Path(os.environ["RUNNER_TEMP"]) / "explorer-space",
+              repo_id=os.environ["SPACE_REPOSITORY"],
+              repo_type="space",
+              revision="main",
+              parent_commit=sys.argv[1],
+              commit_message=f'Deploy Explorer snapshot {os.environ["DATASET_REVISION"]}',
+          )
+          print(commit.commit_url)
+          PY
+          echo 'uploaded=true' >> "$GITHUB_OUTPUT"
+      - name: Verify the live deployment and Dataset revision
+        if: steps.publish.outputs.uploaded == 'true'
+        env:
+          DATASET_REVISION: ${{ steps.source.outputs.revision }}
+          EXPLORER_TREE: ${{ steps.source.outputs.tree }}
+        run: |
+          set -euo pipefail
+          run="$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT"
+          for attempt in {1..20}; do
+            query="?verify=$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT-$attempt"
+            if curl -fsS --max-time 10 "$SPACE_URL/deployment.json$query" \
+                | jq -e --arg run "$run" --arg tree "$EXPLORER_TREE" \
+                  '.run == $run and .explorerTree == $tree' > /dev/null \
+              && curl -fsS --max-time 10 "$SPACE_URL/snapshot-manifest.json$query" \
+                | jq -e --arg revision "$DATASET_REVISION" '.revision == $revision' > /dev/null; then
+              echo "Verified Explorer deployment $run at Dataset revision $DATASET_REVISION." >> "$GITHUB_STEP_SUMMARY"
+              exit 0
+            fi
+            sleep 6
+          done
+          echo "Live Explorer did not serve deployment $run at Dataset revision $DATASET_REVISION." >&2
+          exit 1
