@@ -36,7 +36,14 @@ jobs:
           python3 -m pip install datasets==4.8.3
           HF_HUB_OFFLINE=1 python3 test/huggingface-viewer.py
   explorer:
-    name: Explorer checks
+    name: Explorer checks (${{ matrix.run.name }})
+    strategy:
+      fail-fast: false
+      matrix:
+        run:
+          - { name: five repetitions, repeat: 5 }
+          - { name: independent runner A, repeat: 1 }
+          - { name: independent runner B, repeat: 1 }
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     defaults:
@@ -49,13 +56,15 @@ jobs:
           node-version: "24"
       - run: npm ci --registry=https://registry.npmjs.org
       - run: npm run check
+      - name: Identify the visual proof runner
+        run: lscpu
       - name: Check browser behavior and visual baselines
-        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual'
+        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual -- --repeat-each=${{ matrix.run.repeat }}'
       - name: Save visual diffs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
         with:
-          name: explorer-visual-diffs
+          name: explorer-visual-diffs-${{ strategy.job-index }}
           path: explorer/.tmp/visual-results/**/*.png
           include-hidden-files: true
           if-no-files-found: ignore
