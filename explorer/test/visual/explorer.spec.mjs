@@ -1,0 +1,230 @@
+import { expect, test } from "@playwright/test";
+import { exampleRun, routeFixture } from "./visual-fixture.mjs";
+
+const matrix = (page) => page.getByRole("region", { name: "Model route × harness" });
+const details = (page) => page.locator("#cell-details");
+const results = (page) => page.getByRole("region", { name: "Runs", exact: true });
+const filters = (page) => page.locator("#filter-all:popover-open");
+const plot = (page) => page.locator(".pareto-panel");
+
+async function openExplorer(page, path = "/") {
+  await page.goto(path);
+  await expect(page.locator("#loader")).toBeHidden();
+  await expect(page.locator("#load-status")).toHaveAttribute("data-kind", "ready");
+  await page.evaluate(() => document.fonts.ready.then(() => undefined));
+}
+
+test.beforeEach(async ({ page, baseURL }) => {
+  await routeFixture(page, baseURL);
+});
+
+test("header, latest additions and footer", async ({ page }) => {
+  await openExplorer(page);
+  await expect(page.locator("#recent-runs")).toContainText(exampleRun);
+  await expect(page.locator(".editorial-header")).toHaveScreenshot("header.png");
+  await page.getByRole("button", { name: "View all", exact: true }).click();
+  const additions = page.getByRole("dialog", { name: "All additions" });
+  await expect(additions.getByRole("button", { name: exampleRun, exact: true })).toBeVisible();
+  await expect(page).toHaveScreenshot("additions-dialog.png");
+  await additions.getByRole("button", { name: "Close", exact: true }).click();
+  await expect(page.locator("footer")).toHaveScreenshot("footer.png");
+});
+
+test("all three leaderboard tabs", async ({ page }) => {
+  await openExplorer(page);
+  const board = page.locator(".summary-leaderboards");
+  for (const [tab, file] of [["Model + harness", "combinations"], ["Models", "models"], ["Harnesses", "harnesses"]]) {
+    const button = board.getByRole("tab", { name: tab, exact: true });
+    if (tab !== "Model + harness") await button.click();
+    await expect(button).toHaveAttribute("aria-selected", "true");
+    await expect(board.getByRole("tabpanel").getByRole("gridcell").first()).toBeVisible();
+    await expect(board).toHaveScreenshot(`leaderboard-${file}.png`);
+  }
+});
+
+test("matrix in ranked order, horizontally scrolled with its pinned scrollbar", async ({ page }) => {
+  await openExplorer(page);
+  const region = matrix(page);
+  await expect(region.locator("thead th").nth(1)).toContainText("baseline-agent");
+  await expect(page.locator(".matrix-panel")).toHaveScreenshot("matrix-ranked.png");
+
+  await region.evaluate((element) => {
+    const rect = element.getBoundingClientRect();
+    window.scrollTo({ top: scrollY + rect.top + rect.height / 2 - innerHeight / 2, behavior: "instant" });
+  });
+  const scrollbar = page.locator("#matrix-scrollbar");
+  await expect(scrollbar).toHaveClass(/is-pinned/);
+  const slider = page.getByRole("slider", { name: "Scroll matrix horizontally" });
+  await slider.press("End");
+  await expect.poll(() => region.evaluate((element) => element.scrollLeft)).toBeGreaterThan(0);
+  await expect(slider).toBeFocused();
+  await expect(page).toHaveScreenshot("matrix-scrolled.png");
+});
+
+test("matrix disclosures, alternate metric and baseline filter", async ({ page }) => {
+  await openExplorer(page);
+  const panel = page.locator(".matrix-panel");
+  await panel.getByText("How to read this matrix", { exact: true }).click();
+  await expect(panel.locator("details")).toHaveAttribute("open", "");
+  await expect(panel.locator("details")).toHaveScreenshot("matrix-guide-open.png");
+  await panel.getByText("How to read this matrix", { exact: true }).click();
+
+  const atlas = panel.getByRole("button", { name: "Expand atlas provider × reasoning variants", exact: true });
+  await atlas.click();
+  await expect(panel.getByRole("button", { name: "Collapse atlas provider × reasoning variants", exact: true })).toBeVisible();
+  await expect(panel).toHaveScreenshot("matrix-model-expanded.png");
+
+  await panel.getByRole("button", { name: "Expand Others harnesses", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Collapse Others harnesses", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Filter to terminal", exact: true })).toBeVisible();
+  await expect(page).toHaveScreenshot("matrix-harness-group-expanded.png");
+
+  await panel.getByRole("button", { name: "Expand studio versions", exact: true }).click();
+  await expect(panel.getByRole("button", { name: "Collapse studio versions", exact: true })).toBeVisible();
+  await expect(panel.getByRole("button", { name: "Filter to studio 1", exact: true })).toBeVisible();
+  await expect(page).toHaveScreenshot("matrix-versions-expanded.png");
+
+  await panel.getByRole("checkbox", { name: "Baseline routes only" }).uncheck();
+  await expect(panel.locator(".matrix-header-label", { hasText: "ridge" }).first()).toBeVisible();
+  await panel.getByRole("combobox", { name: "Matrix metric" }).selectOption("avgCost");
+  await expect(panel.locator("#matrix-scale-label")).toHaveText("Average cost");
+  await expect(panel).toHaveScreenshot("matrix-all-routes-cost.png");
+});
+
+test("Pareto axes, hover and keyboard focus", async ({ page }) => {
+  await openExplorer(page);
+  const panel = plot(page);
+  await expect(panel.locator(".pareto-frontier-point").first()).toBeVisible();
+  await expect(panel).toHaveScreenshot("pareto-price.png");
+  const point = panel.getByRole("button", { name: /^p \/ atlas · high · studio.*Repeated full runs/ });
+  await point.hover();
+  await expect(panel.locator("#pareto-tip")).toBeVisible();
+  await expect(panel.locator("#pareto-tip")).toContainText("studio");
+  await expect(panel).toHaveScreenshot("pareto-hover.png");
+
+  await panel.getByRole("combobox", { name: "Pareto horizontal axis" }).selectOption("tokens");
+  await page.mouse.move(0, 0);
+  await point.focus();
+  await expect(point).toBeFocused();
+  await expect(panel.locator("#pareto-tip")).toContainText("tokens");
+  await expect(panel).toHaveScreenshot("pareto-tokens-focus.png");
+});
+
+test("comparison selection, task families and tools", async ({ page }) => {
+  await openExplorer(page, "/?reasoning=high");
+  const region = matrix(page);
+  await region.getByRole("button", { name: /^p \/ atlas · high\. baseline-agent\./ }).click();
+  await region.getByRole("button", { name: /^p \/ atlas · high\. studio\./ }).click();
+  const selection = page.getByRole("region", { name: "Selected comparison" });
+  await expect(selection.locator("#task-families .selection-model")).toHaveCount(2);
+  await expect(selection.locator("#tool-usage tbody")).toContainText("read");
+  await expect(selection).toHaveScreenshot("comparison.png");
+});
+
+test("filter categories, applied chip and filtered matrix", async ({ page }) => {
+  await openExplorer(page);
+  const button = page.getByRole("button", { name: "Filter results" });
+  await button.click();
+  await expect(filters(page)).toBeVisible();
+  await expect(page).toHaveScreenshot("filters-open.png");
+  await filters(page).getByRole("button", { name: /^Thinking/ }).click();
+  const low = filters(page).getByRole("checkbox", { name: "low", exact: true });
+  await low.check();
+  await expect(low).toBeChecked();
+  await expect(filters(page)).toHaveScreenshot("filters-selected.png");
+  await page.keyboard.press("Escape");
+  const active = page.locator(".explorer-toolbar");
+  await expect(active).toContainText("low");
+  await expect(active).toHaveScreenshot("filters-applied.png");
+  await expect(matrix(page).locator(".matrix-header-label", { hasText: "p / atlas · low" })).toBeVisible();
+  await expect(page.locator(".matrix-panel")).toHaveScreenshot("matrix-filtered.png");
+});
+
+test("runs table, column settings, sorting and numeric range filter", async ({ page }) => {
+  await openExplorer(page);
+  const runs = results(page);
+  const scoreColumn = runs.locator('thead th[data-column-id="score"]');
+  const scoreValues = runs.locator('tbody td[data-column-id="score"]');
+  await expect(scoreValues.first()).toBeVisible();
+  await expect(runs).toHaveScreenshot("runs.png");
+  await runs.getByText("Columns", { exact: true }).click();
+  await expect(runs.locator("#column-settings")).toHaveAttribute("open", "");
+  await expect(page).toHaveScreenshot("run-columns-open.png");
+  await runs.getByText("Columns", { exact: true }).click();
+
+  await scoreColumn.locator(".gridjs-sort").click();
+  await expect(scoreColumn.locator(".gridjs-sort-asc")).toBeVisible();
+  await expect(runs).toHaveScreenshot("runs-sorted.png");
+  await runs.getByRole("button", { name: "Filter by Score range" }).click();
+  const range = page.locator("#range-filter:popover-open");
+  await range.getByLabel("Minimum", { exact: true }).fill("70");
+  await range.getByLabel("Maximum", { exact: true }).fill("90");
+  await expect(range.getByLabel("Maximum", { exact: true })).toBeFocused();
+  await expect(page).toHaveScreenshot("range-filter-open.png");
+  await range.getByRole("button", { name: "Apply", exact: true }).click();
+  await expect(range).toBeHidden();
+  await expect(runs.getByRole("button", { name: "Remove Score range filter" })).toBeVisible();
+  await expect(runs).toHaveScreenshot("range-filter-applied.png");
+  await runs.getByText("How to read this table", { exact: true }).click();
+  await expect(runs.locator(".table-guide")).toHaveAttribute("open", "");
+  await expect(runs.locator(".table-guide")).toHaveScreenshot("runs-guide-open.png");
+});
+
+test("community cards and contributor evidence", async ({ page }) => {
+  await openExplorer(page);
+  const community = page.locator("#community-dialog");
+  for (const card of ["participate", "method", "news", "cost", "time", "contributors"]) {
+    await page.locator(`[data-community-card="${card}"]`).click();
+    await expect(community).toBeVisible();
+    await expect(community.locator("[data-community-panel]:visible")).toHaveCount(1);
+    await expect(community).toHaveScreenshot(`community-${card}.png`);
+    if (card !== "contributors") await community.getByRole("button", { name: "Close", exact: true }).click();
+  }
+  await community.locator("#community-contributors li", { hasText: "@sample-author" }).getByRole("button").click();
+  const contributed = page.getByRole("dialog").filter({ has: page.getByRole("heading", { name: "Runs contributed by @sample-author" }) });
+  await expect(contributed.getByRole("button", { name: exampleRun, exact: true })).toBeVisible();
+  await expect(contributed).toHaveScreenshot("community-contributor-runs.png");
+});
+
+test("model run history, expanded series and verified run details", async ({ page }) => {
+  await openExplorer(page, "/?reasoning=high");
+  await page.getByRole("tab", { name: "Models", exact: true }).click();
+  await page.getByRole("tabpanel").getByRole("button", { name: "atlas · high", exact: true }).click();
+  const dialog = details(page);
+  const history = dialog.locator(".configuration-history");
+  await expect(history.getByRole("group", { name: "Published score history" })).toBeVisible();
+  await expect(dialog).toHaveScreenshot("model-details.png");
+
+  const studio = history.locator('.history-runs[data-series-label="p / atlas · high · studio"]');
+  await history.getByRole("button", { name: "p / atlas · high · studio", exact: true }).click();
+  await expect(studio).toHaveAttribute("open", "");
+  const run = studio.getByRole("button", { name: new RegExp(`${exampleRun}$`) });
+  await run.scrollIntoViewIfNeeded();
+  await expect(dialog).toHaveScreenshot("run-history-expanded.png");
+  await run.click();
+  await expect(dialog.getByRole("heading", { name: `Run: ${exampleRun}`, exact: true })).toBeVisible();
+  const evidence = dialog.getByRole("heading", { name: "Verified run evidence", exact: true });
+  await expect(evidence).toBeVisible();
+  await expect(dialog).toHaveScreenshot("run-details.png");
+  await evidence.scrollIntoViewIfNeeded();
+  await expect(dialog).toHaveScreenshot("run-details-evidence.png");
+});
+
+test("initial loading and failed snapshot", async ({ page }) => {
+  let release;
+  const pending = new Promise((resolve) => { release = resolve; });
+  await page.route("**/snapshot-manifest.json", async (route) => {
+    await pending;
+    await route.fulfill({ status: 503 });
+  });
+  await page.goto("/");
+  try {
+    await expect(page.getByRole("progressbar")).toHaveAttribute("aria-valuenow", "5");
+    await expect(page).toHaveScreenshot("snapshot-loading.png");
+  } finally {
+    release();
+  }
+  const error = page.getByRole("region", { name: "Dataset error" });
+  await expect(error).toBeVisible();
+  await expect(error).toHaveScreenshot("snapshot-error.png");
+});

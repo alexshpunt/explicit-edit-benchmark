@@ -1,0 +1,102 @@
+import { createHash } from "node:crypto";
+import { gzipSync } from "node:zlib";
+import { aggregateRunConfigurations, compactToolCalls } from "../../core.mjs";
+import { snapshotFixture } from "../e2e/snapshot-fixture.mjs";
+
+export const exampleRun = "atlas-studio-repeat";
+const families = ["replace", "insert", "move"];
+const taskIds = families.flatMap((family, index) =>
+  Array.from({ length: index === 0 ? 4 : 3 }, (_, task) => `${family}/task-${task + 1}`),
+);
+const models = [
+  "atlas", "harbor", "muse-spark-1.3-contributor", "ridge",
+  ...Array.from({ length: 20 }, (_, index) => `summit-${String(index + 1).padStart(2, "0")}`),
+];
+const harnesses = ["studio", "anchor", "canvas", "forge", "lens", "orbit", "relay", "scribe", "weave"];
+
+const examples = [
+  [exampleRun, "studio", "2", "high", 10, 10, "atlas"],
+  ["atlas-studio-current", "studio", "2", "high", 8, 10, "atlas"],
+  ["atlas-studio-early", "studio", "1", "high", 5, 10, "atlas"],
+  ["atlas-studio-undated", "studio", "2", "high", 8, 10, "atlas"],
+  ["atlas-baseline-low", "baseline-agent", "1", "low", 4, 10, "atlas"],
+  ["atlas-studio-low", "studio", "2", "low", 6, 10, "atlas"],
+  ["atlas-terminal", "terminal", "1", "high", 8, 10, "atlas"],
+  ["atlas-workbench", "workbench", "1", "low", 6, 10, "atlas"],
+  ["atlas-pi-swap", "pi-swap", "1", "low", 5, 10, "atlas"],
+  ["atlas-pi-proof", "pi-proof", "1", "high", 7, 10, "atlas"],
+  ["harbor-partial", "terminal", "1", "high", 2, 3, "harbor"],
+  ["unmatched", "studio", "2", "xhigh", 8, 10, "ridge"],
+];
+
+// The matrix has enough rows and established columns to scroll at both sizes.
+const cases = [
+  ...examples,
+  ...models.map((model, index) => [`${model}-baseline`, "baseline-agent", "1", "high", 3 + index % 6, 10, model]),
+  ...harnesses.flatMap((harness, column) => models.slice(1, 5).map((model, row) =>
+    [`${model}-${harness}`, harness, "1", "high", (4 + column + row) % 10, 10, model],
+  )),
+];
+const caseIndex = new Map(cases.map(([id], index) => [id, index]));
+
+function measureRound({ runId }) {
+  const index = caseIndex.get(runId);
+  // Repeats of studio v2 vary in score while keeping the same measured price.
+  const band = runId.startsWith("atlas-studio-") ? 1 : index % 12;
+  return { seconds: 16 + index * 2, costUsd: (band + 1) / 100, totalTokens: 110 + band * 45 };
+}
+
+let runEvidence;
+const { bytes, manifest } = snapshotFixture(cases, (snapshot) => {
+  snapshot.acceptedRuns = snapshot.acceptedRuns.map((run, index) => ({
+    ...run,
+    acceptedAt: run.runId.endsWith("-undated") ? null : new Date(Date.UTC(2026, 8, 30 - index)).toISOString(),
+  }));
+  snapshot.recentRuns = snapshot.acceptedRuns.filter((run) => run.acceptedAt).slice(0, 7);
+  const toolCalls = snapshot.rounds.flatMap(({ runId, roundId }, index) =>
+    (index % 3 === 0 ? ["read", "replace"] : ["read"]).map((tool) => ({ runId, roundId, tool })),
+  );
+  snapshot.toolCounts = compactToolCalls(toolCalls);
+  for (const family of families) {
+    const rows = aggregateRunConfigurations(snapshot.index, snapshot.profiles, snapshot.trials, snapshot.rounds, {
+      taskFamily: [family],
+    });
+    snapshot.views.taskFamilies[family] = rows;
+    snapshot.runRows[family] = rows;
+  }
+  for (const [index, run] of snapshot.index.runs.entries()) {
+    run.submissionId = `submission-${run.runId}`;
+    run.submittedBy = { accountId: index % 2 ? "sample-editor" : "sample-author" };
+    run.verification = "verified";
+    run.files = { trials: { path: `data/trials/${run.runId}.jsonl.gz` } };
+    run.counts.toolCalls = toolCalls.filter(({ runId }) => runId === run.runId).length;
+  }
+
+  const evidence = { schemaVersion: 1, runId: exampleRun };
+  for (const [key, entries] of Object.entries({ profiles: snapshot.profiles, trials: snapshot.trials, rounds: snapshot.rounds, toolCalls })) {
+    evidence[key] = entries.filter(({ runId }) => runId === exampleRun);
+  }
+  runEvidence = gzipSync(JSON.stringify(evidence));
+  snapshot.index.explorerDetails = {
+    [exampleRun]: {
+      path: `explorer-details/${exampleRun}.json.gz`,
+      sha256: createHash("sha256").update(runEvidence).digest("hex"),
+    },
+  };
+}, { taskIds, measureRound });
+
+const gzip = { contentType: "application/gzip" };
+const evidenceURL = `https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark/resolve/${manifest.revision}/explorer-details/${exampleRun}.json.gz`;
+
+export async function routeFixture(page, baseURL) {
+  await page.route("**/*", (route) => {
+    const url = new URL(route.request().url());
+    if (url.href === evidenceURL) {
+      return route.fulfill({ ...gzip, body: runEvidence, headers: { "Access-Control-Allow-Origin": baseURL } });
+    }
+    if (url.origin !== baseURL) return route.abort();
+    if (url.pathname === "/snapshot-manifest.json") return route.fulfill({ json: manifest });
+    if (url.pathname === `/${manifest.file}`) return route.fulfill({ ...gzip, body: bytes });
+    return route.continue();
+  });
+}

@@ -49,5 +49,13 @@ jobs:
           node-version: "24"
       - run: npm ci --registry=https://registry.npmjs.org
       - run: npm run check
-      - run: npx playwright install --with-deps chromium
-      - run: npm run test:e2e
+      - name: Check browser behavior and visual baselines
+        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual'
+      - name: Save visual diffs
+        if: failure()
+        uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
+        with:
+          name: explorer-visual-diffs
+          path: explorer/.tmp/visual-results/**/*.png
+          include-hidden-files: true
+          if-no-files-found: ignore
