@@ -1,0 +1,15 @@
+{
+  "name": "benchmark-explorer",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "check": "node --check app.mjs && node --check core.mjs && for file in modules/*.mjs; do node --check \"$file\" || exit; done && node --check scripts/build-snapshot.mjs && node --test test/*.test.mjs",
+    "test:e2e": "playwright test",
+    "build:snapshot": "node scripts/build-snapshot.mjs",
+    "preview": "python3 scripts/serve-preview.py"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.63.0"
+  }
+}

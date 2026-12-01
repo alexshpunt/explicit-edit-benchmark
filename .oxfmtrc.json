@@ -8,6 +8,7 @@
     "**/node_modules/**",
     "**/dist/**",
     "leaderboard/vendor/**",
+    "explorer/**",
     "pnpm-lock.yaml",
     "**/__fixtures__/**",
     "**/fixtures/**",
