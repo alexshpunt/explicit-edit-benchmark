@@ -68,6 +68,9 @@ dark at both desktop and mobile widths, and writes screenshot diffs to
 `.tmp/visual-results/`. Desktop screenshots of the shared details dialog permit
 up to twelve changed pixels for corner antialiasing across CPUs. All other
 screenshots allow zero pixels beyond the existing per-pixel color threshold.
+Leaderboard screenshots use in-flow headers to avoid Chromium's alternate
+sticky-header paint. A separate assertion checks that the real headers stay
+in place as the rows scroll.
 
 For an intended visual change, review the diffs first. Update just the affected
 scenarios by passing a test name filter, then rerun the comparison without the
