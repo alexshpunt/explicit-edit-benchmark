@@ -326,6 +326,7 @@ The badge is a small JSON file served by the Dataset, so [shields.io](https://sh
 ## Check the code without spending money
 
 ```sh
+npm ci --prefix explorer
 npm run check
 ```
 

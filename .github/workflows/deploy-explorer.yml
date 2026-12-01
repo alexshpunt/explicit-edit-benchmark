@@ -62,12 +62,14 @@ jobs:
           node-version: "24"
           package-manager-cache: false
       - if: steps.source.outputs.build == 'true'
-        run: npm ci --registry=https://registry.npmjs.org
+        run: |
+          npm --prefix .. ci --registry=https://registry.npmjs.org
+          npm ci --registry=https://registry.npmjs.org
       - if: steps.source.outputs.build == 'true'
         run: npm run check
       - name: Check browser behavior and visual baselines
         if: steps.source.outputs.build == 'true'
-        run: bash scripts/browser-in-container.sh sh -c 'npm run test:e2e && npm run test:visual'
+        run: node scripts/browser-in-container.mts sh -c 'npm run test:e2e && npm run test:visual'
       - name: Save visual diffs
         if: failure()
         uses: actions/upload-artifact@043fb46d1a93c77aae656e7c1c64a875d1fc6a0a
@@ -84,14 +86,10 @@ jobs:
           EXPLORER_TREE: ${{ steps.source.outputs.tree }}
         run: |
           set -euo pipefail
-          dist="$RUNNER_TEMP/explorer-dist"
           space="$RUNNER_TEMP/explorer-space"
-          npm run build:snapshot -- "$dist"
-          jq -e --arg revision "$DATASET_REVISION" '.revision == $revision' "$dist/snapshot-manifest.json" > /dev/null
-          mkdir "$space"
-          cp -R app.mjs core.mjs index.html modules styles vendor "$space/"
-          cp -R "$dist/snapshot-manifest.json" "$dist/snapshots" "$space/"
-          cp SPACE.md "$space/README.md"
+          npm run build:static -- "$space"
+          npm run build:snapshot -- "$space"
+          jq -e --arg revision "$DATASET_REVISION" '.revision == $revision' "$space/snapshot-manifest.json" > /dev/null
           jq -n --arg tree "$EXPLORER_TREE" --arg run "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" \
             '{explorerTree: $tree, run: $run}' > "$space/deployment.json"
       - name: Install Hugging Face Hub uploader

@@ -4,11 +4,12 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "check": "node --check app.mjs && node --check core.mjs && for file in modules/*.mjs; do node --check \"$file\" || exit; done && node --check scripts/build-snapshot.mjs && node --test test/*.test.mjs",
-    "test:e2e": "playwright test",
-    "test:visual": "playwright test --config playwright.visual.config.mjs",
-    "build:snapshot": "node scripts/build-snapshot.mjs",
-    "preview": "python3 scripts/serve-preview.py"
+    "build:static": "node scripts/build-static.mts",
+    "check": "tsc -p tsconfig.json && npm run build:static && node --test test/*.test.mts",
+    "test:e2e": "playwright test --config playwright.config.mts",
+    "test:visual": "playwright test --config playwright.visual.config.mts",
+    "build:snapshot": "node scripts/build-snapshot.mts",
+    "preview": "node scripts/serve-preview.mts"
   },
   "devDependencies": {
     "@playwright/test": "^1.63.0"

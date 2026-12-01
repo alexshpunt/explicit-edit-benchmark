@@ -1,6 +1,6 @@
 # Scoring contract
 
-`modules/scoring.mjs` computes every derived model, harness, and combination score. Views do not have their own scoring formulas. Published per-run and per-task scores remain Dataset evidence.
+`modules/scoring.mts` computes every derived model, harness, and combination score. Views do not have their own scoring formulas. Published per-run and per-task scores remain Dataset evidence.
 
 - Only full accepted results with finite scores enter ratings. A real zero is measured data, not missing.
 - A rated model is model family × reasoning. Exact comparison routes are model family × provider × reasoning. Missing reasoning is `unspecified`, never inferred as `off`.
