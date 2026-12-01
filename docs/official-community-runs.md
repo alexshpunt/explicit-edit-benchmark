@@ -59,7 +59,7 @@ node scripts/official-acceptance-cli.mjs rebuild --backup-root /mnt/benchmark-ba
 ### Operator runbook
 
 - **Disable imports:** set the GitHub repository variable `OFFICIAL_AUTO_ACCEPT_ENABLED=false`. Re-enable it with `true`, then dispatch the workflow once to drain the queue.
-- **Check publishing identity:** run `oidc_check_only`. The negative exchange for another Dataset must fail and the scoped production exchange must succeed.
+- **Check publishing identity:** dispatch `auto-accept-official.yml` from `main` with `oidc_check_only=true`. The unrelated Dataset exchange must be denied, the canonical commit endpoint must authorize the scoped token, and Dataset `main` must remain unchanged.
 - **Revoke a signer:** remove or revoke its full workflow SHA in `policies/official-runs/v1.json` through a code PR. This blocks future acceptance; it does not delete historical observations.
 - **Disable a package/configuration:** use the versioned registry or exclusion policy. Admission revocation and retroactive view exclusion are separate decisions.
 - **Recover delivery:** rerun **Resubmit existing official result** with the original producer run ID, attempt and actual signer workflow SHA. It performs no inference, verifies the retained bytes, resumes the existing candidate, verifies `acceptance.json`, and closes it with the contributor token.

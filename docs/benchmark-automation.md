@@ -83,14 +83,14 @@ Keep credentials out of this file when you can. Point the adapter at an existing
 
 ## Release-candidate automation
 
-`.github/workflows/release-observation.yml` is a reusable workflow for release pipelines. It runs only after npm publication. It downloads the caller's validated `pi-agent-ide` artifact to verify the release identity, installs the exact published Pi Agent IDE and Pi versions from npm, runs the `pi-agent-ide-codemode` harness, submits the observation, and accepts it into the Hugging Face Dataset. Acceptance rebuilds the Dataset views and dynamic badge in the same parent-checked commit.
+`.github/workflows/release-observation.yml` is a reusable workflow for release pipelines. It runs only after npm publication. It downloads the caller's validated `pi-agent-ide` artifact to verify the release identity, installs the exact published Pi Agent IDE and Pi versions from npm, runs the `pi-agent-ide-codemode` harness, opens a community pull request in the canonical Hugging Face Dataset, and reports its URL. The canonical scheduled workflow accepts the candidate separately and rebuilds the Dataset views and badge in the same parent-checked commit.
 
-The caller must pass the artifact name, Pi Agent IDE version, Pi version, model, reasoning level, and concurrency. The workflow verifies that both the retained artifact name and installed npm package have the requested harness version.
+The caller must pass the artifact name, Pi Agent IDE version, Pi version, model, reasoning level, and concurrency. The optional `dataset_repository` input only accepts `alexshpunt/explicit-edit-benchmark`. The workflow verifies that both the retained artifact name and installed npm package have the requested harness version.
 
 The repository owner must add only these secrets to the calling repository:
 
 - `PI_AUTH_JSON`: the complete Pi `auth.json` used to access the selected model;
-- `HF_TOKEN`: a Hugging Face token with permission to open and accept pull requests in the target Dataset.
+- `HF_TOKEN`: the contributor's own Hugging Face token with permission to open a pull request. The caller does not need permission to write Dataset `main`.
 
 The reusable workflow needs no npm token, GitHub personal access token, provider file, or separate badge secret. GitHub supplies artifact access within the calling workflow, npm installs public packages, and Dataset acceptance rebuilds the badge.
 
@@ -203,8 +203,9 @@ For an explicitly requested manual investigation, use a server-side dry run:
 
 ```sh
 gh workflow run accept-huggingface-observation.yml \
-  -f dataset_repository=OWNER/DATASET \
-  -f candidate_ref=PR_NUMBER_OR_REF \
+  --ref main \
+  -f dataset_repository=alexshpunt/explicit-edit-benchmark \
+  -f candidate_ref=PR_NUMBER \
   -f dry_run=true
 ```
 
@@ -220,11 +221,17 @@ source store or rebuild every historical shard.
 Publication is one parent-checked Hub commit. If Dataset main changed,
 acceptance fails closed; the next serialized pass reloads that head and reapplies
 the unchanged candidate. After publication it posts a receipt and closes the
-candidate instead of using the Hub merge action. If receipt delivery fails,
-keep the accepted commit and reconcile delivery without repeating the append.
+candidate instead of using the Hub merge action. The Hub may deny receipt or
+closure to the content-write token. In that case, keep the accepted commit and
+reconcile the discussion with a contributor or maintainer account without
+repeating the append.
 
 A full snapshot/rebuild is an explicit recovery operation, not normal candidate
-acceptance. Production credentials stay on the workflow; contributors use their
-own account to submit, never a maintainer token.
+acceptance. Scheduled acceptance and rebuilds, manual acceptance, and usage
+corrections all use a one-hour, Dataset-scoped token from a Hugging Face Trusted
+Publisher. They run only from `main` in the canonical GitHub repository and do
+not read a stored `HF_TOKEN` secret. Contributor jobs use their own account to
+submit PRs, never a maintainer token. See the [publisher setup and non-publishing
+check](official-run-release.md#hugging-face-publication-authority).
 
 After a real Dataset change, acceptance sends a `dataset-updated` repository dispatch to `alexshpunt/benchmark-explorer`. Configure `EXPLORER_DISPATCH_TOKEN` as a repository secret with permission to dispatch events to that repository. Prefer a short-lived GitHub App token with only the required repository access. Dry runs and duplicate candidates do not send an event. If the secret is absent, publication still succeeds and the workflow records a warning so the Explorer's scheduled revision check can recover.

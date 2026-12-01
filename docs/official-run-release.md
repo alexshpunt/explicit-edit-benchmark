@@ -57,18 +57,19 @@ Ordinary reviewed Dataset contributions remain `unverified`. Both paths may cont
 
 ## Hugging Face publication authority
 
-Canonical publication uses a Hugging Face repo trusted publisher, not a stored write token. Configure it on the Dataset settings page with these exact claims:
+Canonical publication uses [Hugging Face Trusted Publishers](https://huggingface.co/docs/hub/trusted-publishers), not a stored write token. In the Dataset settings, grant `repo.content.write` to a separate GitHub Actions publisher for each workflow:
 
-- provider: GitHub Actions;
-- repository: `alexshpunt/explicit-edit-benchmark`;
-- branch: `main`;
-- workflow: `auto-accept-official.yml`.
+- `auto-accept-official.yml` for scheduled acceptance and rebuilds;
+- `accept-huggingface-observation.yml` for manual community acceptance;
+- `correct-huggingface-usage.yml` for owner-dispatched corrections.
 
-The `accept` job requests a GitHub OIDC token with audience `https://huggingface.co` only after its trusted checkout and dependencies are ready. It exchanges that identity for a one-hour token with resource `datasets/alexshpunt/explicit-edit-benchmark`, masks the token, and keeps it only in the job environment. The workflow has no `HF_TOKEN` secret dependency.
+Match the canonical repository `alexshpunt/explicit-edit-benchmark`, its repository ID, and the ref `refs/heads/main`. Match each workflow's path under `.github/workflows/` in `workflow_ref`, pinned to `@refs/heads/main` (the existing auto-accept publisher also matches the workflow path by prefix and requires the exact main ref separately).
 
-Use the `oidc_check_only` workflow input after changing publisher settings. The check proves that the configured workflow can exchange for the canonical Dataset while the same identity cannot exchange for another Dataset. A run from another repository, branch, or workflow must fail claim matching.
+Each writer requests a GitHub identity with audience `https://huggingface.co` after checkout and dependency installation. It exchanges that identity for a one-hour token scoped to `datasets/alexshpunt/explicit-edit-benchmark`, masks it, and passes it only to the steps that need Dataset access. Contributors, including callers of `official-submit.yml`, still use their own Hub credentials to open candidate PRs; they do not get the Dataset publisher's token.
 
-Hugging Face currently accepts the repo-scoped OIDC token for Dataset commits but may reject the separate discussion-close endpoint. Publication success is therefore recorded independently from candidate closure. A close failure is reported as `candidateClosed: false`; it does not misreport an already committed Dataset update as failed or retry the observation.
+To check the scheduled acceptance publisher, dispatch `auto-accept-official.yml` from `main` with `oidc_check_only=true`. The same identity must be denied an exchange for an unrelated Dataset. The canonical token must pass authorization at the Dataset commit endpoint: the check sends no file operations and uses an invalid parent, expects the parent rejection, and confirms that Dataset `main` did not move. The check neither accepts candidates nor deploys the Explorer. It does not exercise the separate publisher entries for manual acceptance and corrections.
+
+The Hub may reject discussion actions with a content-write token. Publication success is independent of receipt delivery or candidate closure. A failed close is reported as `candidateClosed: false`; an official caller can post the receipt and close its own PR after verifying acceptance. For community candidates and correction receipts, reconcile the discussion separately with the contributor or a maintainer. Do not repeat the Dataset write to send a receipt.
 
 ## Delivery recovery
 
