@@ -1074,3 +1074,74 @@ places with extra empty lines. Agent IDE with Luna still passes 26 edits only in
 the crowd. The ten checked have clean seams in the crowd's file and differ
 alone: the crowd's agents, who keep their sessions for about eight tasks each,
 did them right.
+
+## Twenty-sixth round: nine harnesses on one subscription model
+
+Every harness reached the same model through one subscription login, as the
+`prepare-checksum-harnesses` skill describes, at low reasoning. From this round
+on, a shared run gives every task a new agent, as an isolated run does, so no
+harness gains or loses from how it keeps a long session. Seed 7 ran the `hard`
+preset, 186 edits in 19,949 lines, with 25 agents at once in both modes. Agent
+IDE ran from commit `56ad2d30` without Bash.
+
+With Terra, each agent of the shared run first had its own sandbox and `/tmp`:
+
+| Harness          | Precision | Resilience | Overall | Integrity   | Final           |
+| ---------------- | --------- | ---------- | ------- | ----------- | --------------- |
+| Oh My Pi         | 100.0%    | 97.3%      | 97.3%   | 100.0% (0)  | 97.3% (181/186) |
+| Claude Code      | 98.4%     | 96.2%      | 94.6%   | 99.5% (1)   | 94.1% (176/187) |
+| OpenCode         | 100.0%    | 95.7%      | 95.7%   | 96.4% (7)   | 92.2% (178/193) |
+| GitHub Copilot   | 97.8%     | 94.5%      | 92.5%   | 99.5% (1)   | 92.0% (172/187) |
+| Codex            | 93.5%     | 96.0%      | 89.8%   | 95.9% (8)   | 86.1% (167/194) |
+| Agent IDE, run 1 | 99.5%     | 90.3%      | 89.8%   | 64.4% (103) | 57.8% (167/289) |
+| Agent IDE, run 2 | 99.5%     | 90.3%      | 89.8%   | 61.0% (119) | 54.8% (167/305) |
+
+Agent IDE was the most precise harness alone and lost the most in the crowd.
+Two accepted range edits caused most of its damage in both runs, each from a line
+number that peers had shifted since the agent read it. Edit 40 searched for the
+start of a region, then for its end; it paired the stale start line with a later
+end and replaced 1,268 lines. Edit 45 read from a stale offset inside a guarded
+block, computed the block's end from there and replaced 240 lines, including the
+next block. In both runs the edit result reported one text change and nothing
+about the size.
+
+The separate `/tmp` also hid Agent IDE's cross-process write lock, which lives
+in the temporary directory, from the other agents. One shared sandbox, with one
+`/tmp` and one process namespace, is how agents meet on a real machine, so it
+became the default. Every workspace also became a Git repository with one start
+commit, so that `git diff` works as it does in a real project. Under these
+conditions:
+
+| Harness   | Precision | Resilience | Overall | Integrity | Final           |
+| --------- | --------- | ---------- | ------- | --------- | --------------- |
+| Agent IDE | 99.5%     | 98.4%      | 97.8%   | 98.9% (2) | 96.8% (182/188) |
+| OpenCode  | 100.0%    | 97.3%      | 97.3%   | 98.4% (3) | 95.8% (181/189) |
+
+Agent IDE ran in the shared sandbox before workspaces became repositories;
+OpenCode ran with both. Edits 40 and 45 went right in the shared sandbox, because
+those agents took their line numbers from a fresh read, so the lock alone does
+not explain the first two runs. Agent IDE's final score varied by 42 points
+between runs of one seed; a ranking needs several runs or seeds per harness.
+
+A smoke with Luna ran only the shared mode, under the new conditions, with one
+trap and one control per cluster: 62 edits in 16,793 lines. Its score is
+the edits right in the crowd over the edits plus the damaged untouched
+paragraphs:
+
+| Harness              | Right in crowd | Damaged | Score | Peak memory |
+| -------------------- | -------------- | ------- | ----- | ----------- |
+| Claude Code          | 56             | 7       | 81.2% | 6.4 GB      |
+| OpenCode             | 52             | 3       | 80.0% | 12.8 GB     |
+| Codex                | 54             | 7       | 78.3% | 4.1 GB      |
+| GitHub Copilot       | 46             | 3       | 70.8% | 11.2 GB     |
+| Pi with Bash only    | 45             | 13      | 60.0% | 6.0 GB      |
+| Oh My Pi             | 40             | 13      | 53.3% | 12.8 GB     |
+| Agent IDE            | 35             | 18      | 43.8% | 11.3 GB     |
+| pi-hashline-edit-pro | 10             | 149     |       | 8.2 GB      |
+| Dirac                |                |         |       | 13.0 GB     |
+
+Peak memory is the whole machine during the run. pi-hashline-edit-pro's run is
+invalid: 46 of its tasks ended with a provider usage-limit error. Dirac's run
+stopped when it reached the 13 GB limit of the job, before it wrote a summary.
+Luna ranks the harnesses differently from Terra: Oh My Pi, first with Terra,
+is sixth here.
