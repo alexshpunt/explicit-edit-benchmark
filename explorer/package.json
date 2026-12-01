@@ -6,6 +6,7 @@
   "scripts": {
     "check": "node --check app.mjs && node --check core.mjs && for file in modules/*.mjs; do node --check \"$file\" || exit; done && node --check scripts/build-snapshot.mjs && node --test test/*.test.mjs",
     "test:e2e": "playwright test",
+    "test:visual": "playwright test --config playwright.visual.config.mjs",
     "build:snapshot": "node scripts/build-snapshot.mjs",
     "preview": "python3 scripts/serve-preview.py"
   },

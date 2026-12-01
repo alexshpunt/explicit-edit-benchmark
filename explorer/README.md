@@ -33,6 +33,28 @@ npm run test:e2e
 
 `npm run check` checks JavaScript syntax and runs the Node.js tests. The browser tests use a small checksum-verified snapshot fixture; their artifacts are written to `.tmp/e2e-results/`. The [benchmark CI workflow](../.github/workflows/ci.yml) runs both checks.
 
+## Visual checks
+
+Install the locked dependencies with `npm ci`, then run this from `explorer/` on a machine with Docker:
+
+```sh
+bash scripts/browser-in-container.sh npm run test:visual
+```
+
+Set `CONTAINER_ENGINE=podman` to use rootless Podman instead. CI uses the same
+digest-pinned Linux x86-64 Playwright image for Chromium and its system fonts.
+The suite uses a fixed local fixture with no network access. It checks light and
+dark at both desktop and mobile widths, and writes screenshot diffs to
+`.tmp/visual-results/`.
+
+For an intended visual change, review the diffs first. Update just the affected
+scenarios by passing a test name filter, then rerun the comparison without the
+update flag and commit the reviewed PNGs in `test/visual/baselines/`.
+
+```sh
+bash scripts/browser-in-container.sh npm run test:visual -- --grep 'all three leaderboard tabs' --update-snapshots=changed
+```
+
 ## Project structure
 
 - `app.mjs` is the browser entry point; `core.mjs` contains shared data handling.

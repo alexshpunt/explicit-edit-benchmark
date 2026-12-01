@@ -3,9 +3,11 @@ import { gzipSync } from "node:zlib";
 import { aggregateRunConfigurations, markFullBenchmarkRows } from "../../core.mjs";
 
 /** Build a checked browser snapshot from run tuples; configure can change evidence before hashing. */
-export function snapshotFixture(cases, configure = () => {}) {
+export function snapshotFixture(cases, configure = () => {}, {
+  taskIds = Array.from({ length: 10 }, (_, index) => `edit/task-${index}`),
+  measureRound = () => ({ seconds: 30, costUsd: 0.01, totalTokens: 100 }),
+} = {}) {
   const revision = "a".repeat(40);
-  const taskIds = Array.from({ length: 10 }, (_, index) => `edit/task-${index}`);
   const index = { schemaVersion: 1, runs: cases.map(([runId, _harness, _version, _thinking, _passes, taskLimit = 10]) => ({ runId, counts: { trials: taskLimit, rounds: taskLimit, toolCalls: 0 },
     definitions: { taskSet: { taskIds } }, benchmark: { id: "explicit-edit", version: "1" } })) };
   const profiles = cases.map(([runId, harnessFamily, harnessVersion, thinking, _passes, _tasks, modelFamily = "m"]) => ({
@@ -17,7 +19,7 @@ export function snapshotFixture(cases, configure = () => {}) {
     firstExactPassed: task < passes, finalExactPassed: task < passes,
   })));
   const rounds = trials.map((trial) => ({ runId: trial.runId, trialId: trial.trialId,
-    roundId: trial.trialId, seconds: 30, costUsd: 0.01, totalTokens: 100 }));
+    roundId: trial.trialId, ...measureRound(trial) }));
   const rows = aggregateRunConfigurations(index, profiles, trials, rounds);
   const views = { schemaVersion: 1, scoring: { id: "explicit-edit-score", version: 2 }, leaderboard: rows,
     taskFamilies: {}, sources: { models: {}, harnesses: {} } };
