@@ -8,10 +8,15 @@ const filters = (page) => page.locator("#filter-all:popover-open");
 const plot = (page) => page.locator(".pareto-panel");
 
 async function frameMatrix(page, panel) {
+  // Grid.js fills the table above the matrix asynchronously, after the snapshot is ready.
+  const rankings = page.locator(".summary-leaderboards").getByRole("tabpanel");
+  await expect(rankings.locator("tbody button").first()).toBeVisible();
   await page.mouse.move(0, 0);
-  await panel.evaluate((element) => {
-    window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - 72, behavior: "instant" });
-  });
+  const offset = 72; // Leave the fixed navigation above the matrix title.
+  await panel.evaluate((element, top) => {
+    window.scrollTo({ top: scrollY + element.getBoundingClientRect().top - top, behavior: "instant" });
+  }, offset);
+  await expect.poll(() => panel.evaluate((element) => Math.round(element.getBoundingClientRect().top))).toBe(offset);
   await expect(page.locator("#matrix-scrollbar")).toHaveClass(/is-pinned/);
 }
 
@@ -238,7 +243,7 @@ test("model run history, expanded series and verified run details", async ({ pag
   const evidence = dialog.getByRole("heading", { name: "Verified run evidence", exact: true });
   await expect(evidence).toBeVisible();
   await expect(dialog).toHaveScreenshot("run-details.png");
-  const tools = dialog.getByText("Most used tools", { exact: true });
+  const tools = dialog.getByText("read (10), replace (4)", { exact: true });
   await tools.evaluate((label) => label.scrollIntoView({ block: "end", behavior: "instant" }));
   await expect(tools).toBeInViewport();
   await expect(dialog).toHaveScreenshot("run-details-evidence.png");
