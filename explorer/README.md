@@ -65,9 +65,9 @@ The suite uses a fixed local fixture with no network access. Its Chromium
 profile uses software rendering without CPU-specific Skia paths or subpixel
 text. These settings apply only to visual tests. The suite checks light and
 dark at both desktop and mobile widths, and writes screenshot diffs to
-`.tmp/visual-results/`. The desktop model-details dialog permits up to twelve
-changed pixels for corner antialiasing across CPUs. All other screenshots allow
-zero pixels beyond the existing per-pixel color threshold.
+`.tmp/visual-results/`. Desktop screenshots of the shared details dialog permit
+up to twelve changed pixels for corner antialiasing across CPUs. All other
+screenshots allow zero pixels beyond the existing per-pixel color threshold.
 
 For an intended visual change, review the diffs first. Update just the affected
 scenarios by passing a test name filter, then rerun the comparison without the
