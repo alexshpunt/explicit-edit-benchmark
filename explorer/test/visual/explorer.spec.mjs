@@ -79,6 +79,10 @@ test("matrix disclosures, alternate metric and baseline filter", async ({ page }
   await panel.getByRole("button", { name: "Filter to terminal", exact: true }).scrollIntoViewIfNeeded();
   await expect(page).toHaveScreenshot("matrix-harness-group-expanded.png");
 
+  await panel.getByRole("button", { name: "Expand pi-extensions harnesses", exact: true }).click();
+  await panel.getByRole("button", { name: "Filter to pi-proof", exact: true }).scrollIntoViewIfNeeded();
+  await expect(page).toHaveScreenshot("matrix-extensions-expanded.png");
+
   await panel.getByRole("button", { name: "Expand studio versions", exact: true }).click();
   await expect(panel.getByRole("button", { name: "Collapse studio versions", exact: true })).toBeVisible();
   await panel.getByRole("button", { name: "studio 1", exact: true }).scrollIntoViewIfNeeded();
@@ -121,11 +125,11 @@ test("comparison selection, task families and tools", async ({ page }) => {
   await expect(selection.locator("#tool-usage tbody")).toContainText("read");
   await expect(selection).toHaveScreenshot("comparison.png");
   const dialog = details(page);
-  await selection.getByRole("button", { name: "replace", exact: true }).click();
-  await expect(dialog.getByRole("heading", { name: "Task family: replace", exact: true })).toBeVisible();
+  await selection.getByRole("button", { name: "Replace all", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Task family: Replace all", exact: true })).toBeVisible();
   await expect(dialog).toHaveScreenshot("task-family-details.png");
-  await dialog.getByRole("button", { name: "replace/task-1", exact: true }).click();
-  await expect(dialog.getByRole("heading", { name: "Task: replace/task-1", exact: true })).toBeVisible();
+  await dialog.getByRole("button", { name: "replace-all-task-1", exact: true }).click();
+  await expect(dialog.getByRole("heading", { name: "Task: replace-all-task-1", exact: true })).toBeVisible();
   await expect(dialog).toHaveScreenshot("task-details.png");
   await dialog.getByRole("button", { name: "Close details" }).click();
 
@@ -220,7 +224,9 @@ test("model run history, expanded series and verified run details", async ({ pag
   const evidence = dialog.getByRole("heading", { name: "Verified run evidence", exact: true });
   await expect(evidence).toBeVisible();
   await expect(dialog).toHaveScreenshot("run-details.png");
-  await evidence.scrollIntoViewIfNeeded();
+  const verified = dialog.locator("section").filter({ has: evidence });
+  await verified.scrollIntoViewIfNeeded();
+  await expect(verified.getByText("Most used tools", { exact: true })).toBeInViewport();
   await expect(dialog).toHaveScreenshot("run-details-evidence.png");
 });
 

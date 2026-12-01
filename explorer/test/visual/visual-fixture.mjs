@@ -1,13 +1,13 @@
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { aggregateRunConfigurations, compactToolCalls } from "../../core.mjs";
+import { aggregateRunConfigurations, compactToolCalls, taskFamily } from "../../core.mjs";
 import { snapshotFixture } from "../e2e/snapshot-fixture.mjs";
 
 export const exampleRun = "atlas-studio-repeat";
-const families = ["replace", "insert", "move"];
-const taskIds = families.flatMap((family, index) =>
-  Array.from({ length: index === 0 ? 4 : 3 }, (_, task) => `${family}/task-${task + 1}`),
+const taskIds = ["replace-all", "insert-block", "move-between"].flatMap((prefix, index) =>
+  Array.from({ length: index === 0 ? 4 : 3 }, (_, task) => `${prefix}-task-${task + 1}`),
 );
+const families = new Set(taskIds.map(taskFamily));
 const models = [
   "atlas", "harbor", "muse-spark-1.3-contributor", "ridge",
   ...Array.from({ length: 20 }, (_, index) => `summit-${String(index + 1).padStart(2, "0")}`),
