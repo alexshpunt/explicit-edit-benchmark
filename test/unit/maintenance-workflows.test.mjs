@@ -5,6 +5,29 @@ import test from "node:test";
 const workflow = (name) =>
   readFile(new URL(`../../.github/workflows/${name}`, import.meta.url), "utf8");
 
+test("production Dataset writers use a scoped main-branch identity, not a stored Hub secret", async () => {
+  for (const name of [
+    "auto-accept-official.yml",
+    "accept-huggingface-observation.yml",
+    "correct-huggingface-usage.yml",
+  ]) {
+    const source = await workflow(name);
+    assert.match(source, /github\.repository == 'alexshpunt\/explicit-edit-benchmark'/u, name);
+    assert.match(source, /github\.ref == 'refs\/heads\/main'/u, name);
+    assert.match(source, /id-token: write/u, name);
+    assert.match(source, /node scripts\/huggingface-dataset-oidc\.mjs/u, name);
+    assert.match(source, /HF_TOKEN: \$\{\{ steps\.publisher\.outputs\.token \}\}/u, name);
+    assert.doesNotMatch(source, /secrets\.|HF_DISCUSSION_TOKEN:/u, name);
+  }
+});
+
+test("the release caller submits a community candidate without accepting it", async () => {
+  const source = await workflow("release-observation.yml");
+  assert.match(source, /HF_TOKEN: \$\{\{ secrets\.hf_token \}\}/u);
+  assert.match(source, /npm run benchmark:submit/u);
+  assert.doesNotMatch(source, /npm run benchmark -- accept|id-token: write/u);
+});
+
 test("usage corrections are owner-only manual jobs serialized with Dataset acceptance", async () => {
   const source = await workflow("correct-huggingface-usage.yml");
   assert.match(source, /workflow_dispatch:/u);
