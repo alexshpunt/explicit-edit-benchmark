@@ -1,3 +1,42 @@
+.summary-row {
+  display: grid;
+  /* One panel: the matrix holds the model totals and every harness beside them. */
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--gap);
+  padding: var(--gap) 0;
+  padding-inline: var(--page-pad);
+  border-bottom: 1px solid var(--border);
+}
+.matrix-panel .matrix-shell {
+  border: 0;
+}
+.matrix-heading-meta {
+  flex-wrap: wrap;
+  min-width: 0;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+}
+.matrix-metric-control {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--muted);
+  font-size: var(--text-small);
+}
+.matrix-metric-control select {
+  min-height: 30px;
+  padding: 4px 24px 4px 8px;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text);
+  font: inherit;
+}
+.matrix-guide {
+  margin: 0 0 var(--gap-head);
+}
+
 /* ------------------------------------------------------------------- matrix */
 
 .matrix-shell {

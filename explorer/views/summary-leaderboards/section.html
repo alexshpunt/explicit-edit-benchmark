@@ -1,0 +1,23 @@
+      <section class="summary-leaderboards" aria-labelledby="summary-leaderboards-title">
+        <div class="summary-leaderboards-heading">
+          <div>
+            <h2 id="summary-leaderboards-title">Leaderboards</h2>
+            <p>Full runs only. Each model × reasoning × harness uses its newest complete version per provider.</p>
+          </div>
+          <div class="summary-tabs" role="tablist" aria-label="Leaderboard view">
+            <button type="button" role="tab" data-summary-tab="combinations" aria-controls="summary-combinations" aria-selected="true">Model + harness</button>
+            <button type="button" role="tab" data-summary-tab="models" aria-controls="summary-models" aria-selected="false" tabindex="-1">Models</button>
+            <button type="button" role="tab" data-summary-tab="harnesses" aria-controls="summary-harnesses" aria-selected="false" tabindex="-1">Harnesses</button>
+          </div>
+        </div>
+        <p class="summary-method">Each model × reasoning has its own rating. Combination score is the median of its runs after exact-route version selection. Model score is the median of harness-combination scores. Harness score is baseline-adjusted against baseline-agent routes; missing routes contribute zero change.</p>
+        <div id="summary-combinations" class="summary-table-panel" role="tabpanel" data-summary-panel="combinations">
+          <div data-summary-grid="combinations"></div>
+        </div>
+        <div id="summary-models" class="summary-table-panel" role="tabpanel" data-summary-panel="models" hidden>
+          <div data-summary-grid="models"></div>
+        </div>
+        <div id="summary-harnesses" class="summary-table-panel" role="tabpanel" data-summary-panel="harnesses" hidden>
+          <div data-summary-grid="harnesses"></div>
+        </div>
+      </section>

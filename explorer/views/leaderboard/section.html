@@ -1,0 +1,35 @@
+      <section id="results-view" class="results-section" aria-label="Runs">
+        <div class="results-subhead">
+          <div>
+            <h2>Runs</h2>
+            <p>
+              Sort or filter accepted configurations. Scroll within the table for more runs; select
+              a cell to see its sources.
+            </p>
+          </div>
+          <div class="results-controls">
+            <div id="range-filters" class="active-filters" aria-label="Active range filters"></div>
+            <details id="column-settings" class="column-settings" data-overlay>
+              <summary>Columns</summary>
+              <div class="column-settings-panel">
+                <div class="column-settings-heading">
+                  <strong>Run columns</strong>
+                  <button id="reset-columns" type="button">Reset</button>
+                </div>
+                <p>Drag or use the arrows to reorder. Clear a checkbox to hide a column.</p>
+                <div id="column-settings-list" class="column-settings-list"></div>
+              </div>
+            </details>
+          </div>
+        </div>
+        <details class="table-guide">
+          <summary>How to read this table</summary>
+          <p>
+            Trials are benchmark task executions. Coverage is the number of unique tasks observed
+            out of the benchmark total. Score weights first-attempt exactness more heavily than
+            success after recovery. Select any cell to see how its value was computed, or use the
+            filter button in a column header.
+          </p>
+        </details>
+        <div id="results-grid"></div>
+      </section>

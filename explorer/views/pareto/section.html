@@ -1,0 +1,32 @@
+      <section class="pareto-panel" aria-labelledby="pareto-title">
+        <div class="pareto-heading">
+          <div>
+            <h2 id="pareto-title">Price × score frontier</h2>
+            <p id="pareto-context"></p>
+          </div>
+          <label class="pareto-axis-control">Horizontal axis
+            <select id="pareto-x-axis" aria-label="Pareto horizontal axis">
+              <option value="cost">Full-run price</option>
+              <option value="tokens">Full-run tokens</option>
+            </select>
+          </label>
+        </div>
+        <p class="pareto-chart-key">Solid green: Pareto frontier · Dashed blue: same combination at different reasoning levels · Whisker: repeated runs</p>
+        <div class="pareto-layout">
+          <div class="pareto-chart-wrap">
+            <div id="pareto-chart" role="region" aria-label="Price and score chart"></div>
+            <div id="pareto-tip" class="pareto-tip" hidden></div>
+          </div>
+          <aside class="pareto-side" aria-labelledby="pareto-list-title">
+            <section id="pareto-nearby" class="pareto-nearby" aria-label="Nearby chart points" hidden>
+              <h3>Nearby points</h3>
+              <p>Squares close together here. Choose any to compare.</p>
+              <div id="pareto-nearby-list"></div>
+            </section>
+            <h3 id="pareto-list-title">On the frontier</h3>
+            <p id="pareto-list-description">Lowest price with the highest score at each step.</p>
+            <ol id="pareto-list"></ol>
+          </aside>
+        </div>
+        <p class="pareto-note">Only full runs with a fully measured value on the chosen axis appear; prices are never estimated. Each square is one model route, harness version and reasoning level. Repeated full runs contribute one median point and a whisker if scores differ. The frontier is recalculated for the selected axis. Click a square or frontier entry to compare up to four; use Nearby points when squares overlap. Filters apply here too.</p>
+      </section>

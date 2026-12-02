@@ -85,9 +85,9 @@ node scripts/browser-in-container.mts npm run test:visual -- --grep 'all three l
 
 ## Project structure
 
-- `app.mts` is the browser entry point; the data modules in `modules/` load and select published evidence. `modules/scoring.mts` owns score calculations.
-- `modules/` contains interactive views and scoring logic. `modules/scoring.mts` owns derived ratings.
-- `styles/` contains the styles loaded by `index.html`.
-- `scripts/build-snapshot.mts` builds the revision-pinned snapshot.
+- `app.mts` is the browser entry point. The interactive view modules in `modules/` render and respond to input.
+- `index.html` sets page order and stylesheet order. `scripts/build-static.mts` inlines the view fragments from `views/` into the published page, so the browser does not fetch HTML fragments.
+- `views/<view>/` contains markup and styles owned by that view. Run history creates its markup inside the details dialog and has its own stylesheet. Shared layout and theme styles stay in `styles/`.
+- `modules/load-snapshot.mts`, `modules/load-run-evidence.mts`, and `modules/dataset.mts` handle published data and verification. `modules/scoring.mts` owns score calculations. `scripts/build-snapshot.mts` builds the revision-pinned snapshot.
 
 Results should lead to their details, a useful filtered view or published evidence. Keep the Explorer tied to the checked Dataset snapshot and fetch a run's files only when that run is opened.

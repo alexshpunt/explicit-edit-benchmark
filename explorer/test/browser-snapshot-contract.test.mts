@@ -26,10 +26,11 @@ void test("browser loads one run detail package only through the opened-run path
 void test("static artifact contains the complete browser module and asset graph, not sources", async () => {
   const root = new URL("../dist/", import.meta.url);
   const html = await readFile(new URL("index.html", root), "utf8");
-  const styles = [...html.matchAll(/href="\.\/(styles\/[^"]+\.css)"/gu)].flatMap(
+  const styles = [...html.matchAll(/href="\.\/((?:styles|views)\/[^"]+\.css)"/gu)].flatMap(
     (match) => match[1] ?? [],
   );
-  assert.ok(styles.length > 0);
+  assert.ok(styles.some((path) => path.startsWith("views/")));
+  assert.doesNotMatch(html, /<!-- include /u);
   assert.match(html, /<script type="module" src="\.\/app\.mjs"/u);
   const theme = html.indexOf('<script src="./theme.js"></script>');
   assert.ok(theme >= 0 && theme < html.indexOf('<link rel="stylesheet"'));
@@ -58,7 +59,9 @@ void test("static artifact contains the complete browser module and asset graph,
   assert.match(await readFile(new URL("README.md", root), "utf8"), /^sdk: static$/mu);
   const files = await readdir(root, { recursive: true });
   assert.deepEqual(
-    files.filter((path) => /(?:\.mts|\.ts)$|^(?:scripts|test|node_modules)\//u.test(path)),
+    files.filter((path) =>
+      /(?:\.mts|\.ts)$|^(?:scripts|test|node_modules)\/|^views\/.*\.html$/u.test(path),
+    ),
     [],
   );
 });

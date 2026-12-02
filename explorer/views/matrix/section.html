@@ -1,0 +1,57 @@
+      <section class="summary-row" aria-label="Model route and harness matrix">
+        <section class="panel matrix-panel">
+          <div class="panel-heading">
+            <h2 id="matrix-title">Model route × harness</h2>
+            <div class="matrix-heading-meta">
+              <p id="summary-context"></p>
+              <label class="matrix-metric-control">
+                <input id="matrix-baseline-only" type="checkbox" checked>
+                <span>Baseline routes only</span>
+              </label>
+              <label class="matrix-metric-control">
+                <span>Metric</span>
+                <select id="matrix-metric" aria-label="Matrix metric">
+                  <option value="score">Score</option>
+                  <option value="firstExact">First exact</option>
+                  <option value="avgCost">Average cost</option>
+                  <option value="avgTokens">Average tokens</option>
+                  <option value="qualityPerDollar">Quality per dollar</option>
+                </select>
+              </label>
+            </div>
+          </div>
+          <details class="table-guide matrix-guide">
+            <summary>How to read this matrix</summary>
+            <p>
+              Rows are model × provider × reasoning routes; columns are harnesses. Low, high,
+              and other recorded reasoning modes are separate configurations. Missing reasoning
+              is unspecified, not off. Base-model groups start collapsed and reveal each
+              provider × reasoning variant. A collapsed group cell is a display median across its
+              exact routes, not a separate model rating. Single variants stay direct. A compact harness column
+              uses the newest complete version separately for each exact route; repeats contribute
+              a median score. Use a harness arrow to inspect multiple versions.
+              In Score, Across all models shows the baseline-adjusted mean over the fixed set of
+              full baseline-agent model–provider–reasoning routes. Only exact reasoning matches
+              contribute measured differences. Missing routes contribute zero change in totals,
+              never invented source values. Change and measured coverage appear under the score.
+              Filters and the baseline-only switch cannot change this rating. Other metrics show
+              medians across measured model families. Only full runs contribute to summaries.
+              In Score, an incomplete cell shows a dash and the largest single run's task count
+              (N/total tasks) instead of a misleading score. Select a value to compare
+              configurations, or select a row or column label to open details.
+            </p>
+          </details>
+          <div
+            id="matrix-view"
+            class="matrix-shell"
+            role="region"
+            aria-labelledby="matrix-title"
+          ></div>
+          <div class="matrix-legend" aria-label="Visible metric scale">
+            <span id="matrix-scale-label">Score</span>
+            <span id="matrix-scale-min">—</span>
+            <span class="matrix-legend-ramp" aria-hidden="true"></span>
+            <span id="matrix-scale-max">—</span>
+          </div>
+        </section>
+      </section>

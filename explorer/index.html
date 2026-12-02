@@ -11,15 +11,18 @@
     <script src="./theme.js"></script>
     <link rel="stylesheet" href="./styles/base.css" />
     <link rel="stylesheet" href="./styles/header.css" />
-    <link rel="stylesheet" href="./styles/community.css" />
-    <link rel="stylesheet" href="./styles/summary-leaderboards.css" />
-    <link rel="stylesheet" href="./styles/pareto.css" />
-    <link rel="stylesheet" href="./styles/matrix.css" />
-    <link rel="stylesheet" href="./styles/comparison.css" />
-    <link rel="stylesheet" href="./styles/leaderboard-controls.css" />
-    <link rel="stylesheet" href="./styles/details.css" />
-    <link rel="stylesheet" href="./styles/range-filters.css" />
-    <link rel="stylesheet" href="./styles/leaderboard-table.css" />
+    <link rel="stylesheet" href="./views/latest-additions/preview.css" />
+    <link rel="stylesheet" href="./views/community/style.css" />
+    <link rel="stylesheet" href="./views/summary-leaderboards/style.css" />
+    <link rel="stylesheet" href="./views/pareto/style.css" />
+    <link rel="stylesheet" href="./views/matrix/style.css" />
+    <link rel="stylesheet" href="./views/comparison/style.css" />
+    <link rel="stylesheet" href="./views/leaderboard/controls.css" />
+    <link rel="stylesheet" href="./views/details/style.css" />
+    <link rel="stylesheet" href="./views/latest-additions/dialog.css" />
+    <link rel="stylesheet" href="./views/run-history/style.css" />
+    <link rel="stylesheet" href="./views/leaderboard/range-filters.css" />
+    <link rel="stylesheet" href="./views/leaderboard/table.css" />
     <link rel="stylesheet" href="./styles/filters.css" />
     <link rel="stylesheet" href="./styles/footer.css" />
     <script type="module" src="./app.mjs"></script>
@@ -47,13 +50,7 @@
           <p class="editorial-kicker">Explicit Edit / Public benchmark</p>
           <h1 id="explorer-title">What changes when the <em>harness</em> changes?</h1>
           <p class="editorial-description">A public leaderboard comparing how models and harnesses behave on precise text-editing tasks. Explore accepted runs, inspect the evidence, and see where the same model performs differently.</p>
-          <p class="community-invitation">Built from community runs. <button type="button" class="community-text-link" data-community-card="participate">Run the benchmark and contribute your report</button> to help us compare more models and harnesses.</p>
-          <button id="community-people-count" data-community-card="contributors" class="community-people-count" type="button">Community contributors</button>
-          <span class="community-header-links"><button type="button" class="community-text-link" data-community-card="method">How scores work</button><button type="button" class="community-text-link" data-community-card="news">News</button></span>
-          <div class="community-estimates" aria-label="Typical full model run">
-            <button type="button" data-community-card="cost"><span>Full model run cost</span><strong id="community-cost">Loading…</strong></button>
-            <button type="button" data-community-card="time"><span>Estimated run time · concurrency 10</span><strong id="community-time">Loading…</strong></button>
-          </div>
+          <!-- include views/community/intro.html -->
           <a class="editorial-count" href="#results-view" aria-label="Browse all published runs">
             <span class="editorial-count-dot" aria-hidden="true"></span>
             <strong id="header-run-count">—</strong>
@@ -61,16 +58,7 @@
             <span class="editorial-count-arrow" aria-hidden="true">↗</span>
           </a>
         </div>
-        <div class="editorial-data">
-          <section class="editorial-recent" aria-labelledby="recent-runs-title">
-            <div class="editorial-recent-heading">
-              <h2 id="recent-runs-title">Latest additions</h2>
-              <button id="view-all-additions" class="editorial-view-all" type="button">View all</button>
-              <span>From the published dataset</span>
-            </div>
-            <ol id="recent-runs" class="editorial-recent-list"><li>Loading runs…</li></ol>
-          </section>
-        </div>
+        <!-- include views/latest-additions/preview.html -->
       </header>
       <section class="explorer-toolbar" aria-label="Explorer controls">
         <div class="view-actions">
@@ -101,67 +89,8 @@
         </div>
       </section>
 
-      <dialog id="community-dialog" class="community-card" aria-labelledby="community-card-title">
-        <div class="community-card-heading"><h2 id="community-card-title">Benchmark guide</h2><button type="button" id="close-community">Close</button></div>
-        <section data-community-panel="method" hidden>
-          <div>
-            <p>These tasks ask an agent to make precise text changes with its tools. They test whether a model and its harness can find the right text, edit it safely, and produce the exact requested result—not solve a whole software project.</p>
-            <p>A run’s published score combines coverage with 75% first-attempt exact success and 25% final exact success after recovery. Exact means the resulting text matches the requested output. Complete runs enter the ratings below; partial results remain available as evidence.</p>
-            <p>The reference harness, baseline-agent, is a small Pi-based agent with Bash as its only tool. Harness ratings measure changes against its results on the same model-provider-reasoning routes.</p>
-            <ul>
-              <li><strong>Model + harness:</strong> median full-run score of the latest complete harness version, selected separately for each model-provider-reasoning route.</li>
-              <li><strong>Model:</strong> a model family × reasoning variant, such as model · low or model · high. Its rating is the median of harness-combination scores. Providers merge only within that variant; every harness has one vote. Missing reasoning is unspecified, not off.</li>
-              <li><strong>Harness:</strong> baseline mean plus the sum of measured differences divided by the fixed number of baseline routes. Unmeasured routes contribute zero change. Routes without a full baseline result are excluded; real zero scores are not missing.</li>
-              <li><strong>Matrix:</strong> baseline routes are shown by default. Harnesses with more than three full model-route results get separate columns; rarer Pi extensions share pi-extensions, and other rare harnesses share Others. Groups with multiple visible members can be expanded. Single provider × reasoning routes, single harness groups, and harnesses with one visible version stay direct.</li>
-            </ul>
-            <p>Only complete accepted results enter ratings. Missing cells remain missing; baseline substitution happens only in harness totals. Coverage tells you how many baseline routes were actually measured.</p>
-          </div>
-        </section>
-        <section data-community-panel="measurements" hidden>
-          <div><p>Header estimates describe one full model × provider × harness × reasoning result, not a multi-model batch. They show the median and P10–P90 of positive, fully measured totals in the published snapshot. Prices depend on the model, provider, and harness.</p><p id="community-samples">Loading measured samples…</p><p id="community-summed-time"></p></div>
-        </section>
-        <section data-community-panel="contributors" hidden>
-          <div><p>Ranked by full accepted model results. Each model inside a batch counts separately. Only results attributed to a contributor in the Dataset are listed; this is not a ranking of GitHub code contributions.</p><ol id="community-contributors"><li>Loading contributors…</li></ol></div>
-        </section>
-        <section data-community-panel="news" hidden>
-          <div>
-            <ul class="community-news">
-              <li><strong>Now:</strong> model × reasoning variants have separate ratings. Harness comparisons require matching model, provider, and reasoning. The matrix starts with baseline routes and collapsed model groups.</li>
-              <li><strong>Planned: benchmark v2.</strong> Some configurations now perform very well on the current tasks. We plan a harder second version to make their differences easier to measure.</li>
-              <li><strong>Planned: a hard-task subset.</strong> A smaller set of tasks that many models still fail, for quicker benchmarking. Scope and release dates are not fixed yet.</li>
-            </ul>
-            <p><a href="https://github.com/alexshpunt/explicit-edit-benchmark" target="_blank" rel="noreferrer">See the project and contribution instructions on GitHub</a>. New reports broaden the evidence behind these comparisons.</p>
-          </div>
-        </section>
-        <section data-community-panel="participate" hidden>
-          <p>This benchmark grows through community reports. Run a full benchmark for your model and harness, then follow the project instructions to submit your results for checking and publication.</p>
-          <p><a href="https://github.com/alexshpunt/explicit-edit-benchmark" target="_blank" rel="noreferrer">Open the benchmark and contribution instructions on GitHub</a></p>
-          <p>Accepted reports help cover more model-provider routes and make comparisons better supported. Partial reports remain evidence, but do not enter full-run ratings.</p>
-        </section>
-      </dialog>
-      <section class="summary-leaderboards" aria-labelledby="summary-leaderboards-title">
-        <div class="summary-leaderboards-heading">
-          <div>
-            <h2 id="summary-leaderboards-title">Leaderboards</h2>
-            <p>Full runs only. Each model × reasoning × harness uses its newest complete version per provider.</p>
-          </div>
-          <div class="summary-tabs" role="tablist" aria-label="Leaderboard view">
-            <button type="button" role="tab" data-summary-tab="combinations" aria-controls="summary-combinations" aria-selected="true">Model + harness</button>
-            <button type="button" role="tab" data-summary-tab="models" aria-controls="summary-models" aria-selected="false" tabindex="-1">Models</button>
-            <button type="button" role="tab" data-summary-tab="harnesses" aria-controls="summary-harnesses" aria-selected="false" tabindex="-1">Harnesses</button>
-          </div>
-        </div>
-        <p class="summary-method">Each model × reasoning has its own rating. Combination score is the median of its runs after exact-route version selection. Model score is the median of harness-combination scores. Harness score is baseline-adjusted against baseline-agent routes; missing routes contribute zero change.</p>
-        <div id="summary-combinations" class="summary-table-panel" role="tabpanel" data-summary-panel="combinations">
-          <div data-summary-grid="combinations"></div>
-        </div>
-        <div id="summary-models" class="summary-table-panel" role="tabpanel" data-summary-panel="models" hidden>
-          <div data-summary-grid="models"></div>
-        </div>
-        <div id="summary-harnesses" class="summary-table-panel" role="tabpanel" data-summary-panel="harnesses" hidden>
-          <div data-summary-grid="harnesses"></div>
-        </div>
-      </section>
+      <!-- include views/community/dialog.html -->
+      <!-- include views/summary-leaderboards/section.html -->
       <section class="status-bar" aria-label="Dataset error" hidden>
         <span class="status-badge">
           <span class="status-dot" aria-hidden="true"></span>
@@ -176,214 +105,15 @@
           >.
         </p>
       </section>
-      <section class="summary-row" aria-label="Model route and harness matrix">
-        <section class="panel matrix-panel">
-          <div class="panel-heading">
-            <h2 id="matrix-title">Model route × harness</h2>
-            <div class="matrix-heading-meta">
-              <p id="summary-context"></p>
-              <label class="matrix-metric-control">
-                <input id="matrix-baseline-only" type="checkbox" checked>
-                <span>Baseline routes only</span>
-              </label>
-              <label class="matrix-metric-control">
-                <span>Metric</span>
-                <select id="matrix-metric" aria-label="Matrix metric">
-                  <option value="score">Score</option>
-                  <option value="firstExact">First exact</option>
-                  <option value="avgCost">Average cost</option>
-                  <option value="avgTokens">Average tokens</option>
-                  <option value="qualityPerDollar">Quality per dollar</option>
-                </select>
-              </label>
-            </div>
-          </div>
-          <details class="table-guide matrix-guide">
-            <summary>How to read this matrix</summary>
-            <p>
-              Rows are model × provider × reasoning routes; columns are harnesses. Low, high,
-              and other recorded reasoning modes are separate configurations. Missing reasoning
-              is unspecified, not off. Base-model groups start collapsed and reveal each
-              provider × reasoning variant. A collapsed group cell is a display median across its
-              exact routes, not a separate model rating. Single variants stay direct. A compact harness column
-              uses the newest complete version separately for each exact route; repeats contribute
-              a median score. Use a harness arrow to inspect multiple versions.
-              In Score, Across all models shows the baseline-adjusted mean over the fixed set of
-              full baseline-agent model–provider–reasoning routes. Only exact reasoning matches
-              contribute measured differences. Missing routes contribute zero change in totals,
-              never invented source values. Change and measured coverage appear under the score.
-              Filters and the baseline-only switch cannot change this rating. Other metrics show
-              medians across measured model families. Only full runs contribute to summaries.
-              In Score, an incomplete cell shows a dash and the largest single run's task count
-              (N/total tasks) instead of a misleading score. Select a value to compare
-              configurations, or select a row or column label to open details.
-            </p>
-          </details>
-          <div
-            id="matrix-view"
-            class="matrix-shell"
-            role="region"
-            aria-labelledby="matrix-title"
-          ></div>
-          <div class="matrix-legend" aria-label="Visible metric scale">
-            <span id="matrix-scale-label">Score</span>
-            <span id="matrix-scale-min">—</span>
-            <span class="matrix-legend-ramp" aria-hidden="true"></span>
-            <span id="matrix-scale-max">—</span>
-          </div>
-        </section>
-      </section>
+      <!-- include views/matrix/section.html -->
 
-      <section class="pareto-panel" aria-labelledby="pareto-title">
-        <div class="pareto-heading">
-          <div>
-            <h2 id="pareto-title">Price × score frontier</h2>
-            <p id="pareto-context"></p>
-          </div>
-          <label class="pareto-axis-control">Horizontal axis
-            <select id="pareto-x-axis" aria-label="Pareto horizontal axis">
-              <option value="cost">Full-run price</option>
-              <option value="tokens">Full-run tokens</option>
-            </select>
-          </label>
-        </div>
-        <p class="pareto-chart-key">Solid green: Pareto frontier · Dashed blue: same combination at different reasoning levels · Whisker: repeated runs</p>
-        <div class="pareto-layout">
-          <div class="pareto-chart-wrap">
-            <div id="pareto-chart" role="region" aria-label="Price and score chart"></div>
-            <div id="pareto-tip" class="pareto-tip" hidden></div>
-          </div>
-          <aside class="pareto-side" aria-labelledby="pareto-list-title">
-            <section id="pareto-nearby" class="pareto-nearby" aria-label="Nearby chart points" hidden>
-              <h3>Nearby points</h3>
-              <p>Squares close together here. Choose any to compare.</p>
-              <div id="pareto-nearby-list"></div>
-            </section>
-            <h3 id="pareto-list-title">On the frontier</h3>
-            <p id="pareto-list-description">Lowest price with the highest score at each step.</p>
-            <ol id="pareto-list"></ol>
-          </aside>
-        </div>
-        <p class="pareto-note">Only full runs with a fully measured value on the chosen axis appear; prices are never estimated. Each square is one model route, harness version and reasoning level. Repeated full runs contribute one median point and a whisker if scores differ. The frontier is recalculated for the selected axis. Click a square or frontier entry to compare up to four; use Nearby points when squares overlap. Filters apply here too.</p>
-      </section>
-      <section
-        id="selection-panel"
-        class="panel selection-panel"
-        aria-label="Selected comparison"
-        hidden
-      >
-        <div class="panel-heading selection-bar">
-          <p id="selection-context"></p>
-          <button id="clear-selection" type="button">Clear selection</button>
-        </div>
-        <div class="selection-body">
-          <section
-            class="selection-block selection-block-families"
-            aria-labelledby="task-family-title"
-          >
-            <div class="panel-heading">
-              <h3 id="task-family-title">Task families</h3>
-              <p id="task-family-context"></p>
-            </div>
-            <div
-              id="task-families"
-              class="tool-usage-shell"
-              role="region"
-              aria-label="Task-family score for selected configurations"
-            ></div>
-          </section>
-          <section class="selection-block selection-block-tools" aria-labelledby="tool-usage-title">
-            <div class="panel-heading">
-              <h3 id="tool-usage-title">Tool usage</h3>
-              <p id="tool-usage-context"></p>
-            </div>
-            <div
-              id="tool-usage"
-              class="tool-usage-shell"
-              role="region"
-              aria-label="Tool usage for selected configurations"
-            ></div>
-          </section>
-        </div>
-      </section>
-      <section id="results-view" class="results-section" aria-label="Runs">
-        <div class="results-subhead">
-          <div>
-            <h2>Runs</h2>
-            <p>
-              Sort or filter accepted configurations. Scroll within the table for more runs; select
-              a cell to see its sources.
-            </p>
-          </div>
-          <div class="results-controls">
-            <div id="range-filters" class="active-filters" aria-label="Active range filters"></div>
-            <details id="column-settings" class="column-settings" data-overlay>
-              <summary>Columns</summary>
-              <div class="column-settings-panel">
-                <div class="column-settings-heading">
-                  <strong>Run columns</strong>
-                  <button id="reset-columns" type="button">Reset</button>
-                </div>
-                <p>Drag or use the arrows to reorder. Clear a checkbox to hide a column.</p>
-                <div id="column-settings-list" class="column-settings-list"></div>
-              </div>
-            </details>
-          </div>
-        </div>
-        <details class="table-guide">
-          <summary>How to read this table</summary>
-          <p>
-            Trials are benchmark task executions. Coverage is the number of unique tasks observed
-            out of the benchmark total. Score weights first-attempt exactness more heavily than
-            success after recovery. Select any cell to see how its value was computed, or use the
-            filter button in a column header.
-          </p>
-        </details>
-        <div id="results-grid"></div>
-      </section>
-      <dialog id="additions-dialog" class="additions-dialog" aria-labelledby="additions-dialog-title">
-          <header>
-            <div>
-              <h2 id="additions-dialog-title">All additions</h2>
-              <p>Published runs, newest first</p>
-            </div>
-            <button id="close-additions" class="dialog-close" type="button" aria-label="Close">×</button>
-          </header>
-          <div id="additions-grid" class="additions-grid"></div>
-        </dialog>
-        <dialog id="cell-details" class="cell-details">
-        <div class="cell-details-heading">
-          <div>
-            <h2 id="cell-details-title">Cell details</h2>
-            <p id="cell-details-identity"></p>
-          </div>
-          <form method="dialog">
-            <button type="submit" class="dialog-close" aria-label="Close details" autofocus>
-              ×
-            </button>
-          </form>
-        </div>
-        <div id="cell-details-body"></div>
-      </dialog>
+      <!-- include views/pareto/section.html -->
+      <!-- include views/comparison/section.html -->
+      <!-- include views/leaderboard/section.html -->
+      <!-- include views/latest-additions/dialog.html -->
+        <!-- include views/details/dialog.html -->
       <div id="filter-all" class="filter-popover filter-panel" popover></div>
-      <form id="range-filter-form">
-        <div id="range-filter" class="filter-popover range-panel" popover>
-          <p id="range-filter-title" class="range-title"></p>
-          <p class="range-note">Narrows the table only. Other panels stay unchanged.</p>
-          <label class="range-field">
-            <span>Minimum</span>
-            <input id="range-filter-min" type="number" step="any" inputmode="decimal" />
-          </label>
-          <label class="range-field">
-            <span>Maximum</span>
-            <input id="range-filter-max" type="number" step="any" inputmode="decimal" />
-          </label>
-          <div class="range-actions">
-            <button type="submit">Apply</button>
-            <button id="range-filter-clear" type="button">Clear</button>
-          </div>
-        </div>
-      </form>
+      <!-- include views/leaderboard/range-filter.html -->
       <div id="results-model-filter" hidden></div>
     </main>
 

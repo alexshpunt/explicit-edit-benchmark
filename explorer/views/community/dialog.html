@@ -1,0 +1,38 @@
+      <dialog id="community-dialog" class="community-card" aria-labelledby="community-card-title">
+        <div class="community-card-heading"><h2 id="community-card-title">Benchmark guide</h2><button type="button" id="close-community">Close</button></div>
+        <section data-community-panel="method" hidden>
+          <div>
+            <p>These tasks ask an agent to make precise text changes with its tools. They test whether a model and its harness can find the right text, edit it safely, and produce the exact requested result—not solve a whole software project.</p>
+            <p>A run’s published score combines coverage with 75% first-attempt exact success and 25% final exact success after recovery. Exact means the resulting text matches the requested output. Complete runs enter the ratings below; partial results remain available as evidence.</p>
+            <p>The reference harness, baseline-agent, is a small Pi-based agent with Bash as its only tool. Harness ratings measure changes against its results on the same model-provider-reasoning routes.</p>
+            <ul>
+              <li><strong>Model + harness:</strong> median full-run score of the latest complete harness version, selected separately for each model-provider-reasoning route.</li>
+              <li><strong>Model:</strong> a model family × reasoning variant, such as model · low or model · high. Its rating is the median of harness-combination scores. Providers merge only within that variant; every harness has one vote. Missing reasoning is unspecified, not off.</li>
+              <li><strong>Harness:</strong> baseline mean plus the sum of measured differences divided by the fixed number of baseline routes. Unmeasured routes contribute zero change. Routes without a full baseline result are excluded; real zero scores are not missing.</li>
+              <li><strong>Matrix:</strong> baseline routes are shown by default. Harnesses with more than three full model-route results get separate columns; rarer Pi extensions share pi-extensions, and other rare harnesses share Others. Groups with multiple visible members can be expanded. Single provider × reasoning routes, single harness groups, and harnesses with one visible version stay direct.</li>
+            </ul>
+            <p>Only complete accepted results enter ratings. Missing cells remain missing; baseline substitution happens only in harness totals. Coverage tells you how many baseline routes were actually measured.</p>
+          </div>
+        </section>
+        <section data-community-panel="measurements" hidden>
+          <div><p>Header estimates describe one full model × provider × harness × reasoning result, not a multi-model batch. They show the median and P10–P90 of positive, fully measured totals in the published snapshot. Prices depend on the model, provider, and harness.</p><p id="community-samples">Loading measured samples…</p><p id="community-summed-time"></p></div>
+        </section>
+        <section data-community-panel="contributors" hidden>
+          <div><p>Ranked by full accepted model results. Each model inside a batch counts separately. Only results attributed to a contributor in the Dataset are listed; this is not a ranking of GitHub code contributions.</p><ol id="community-contributors"><li>Loading contributors…</li></ol></div>
+        </section>
+        <section data-community-panel="news" hidden>
+          <div>
+            <ul class="community-news">
+              <li><strong>Now:</strong> model × reasoning variants have separate ratings. Harness comparisons require matching model, provider, and reasoning. The matrix starts with baseline routes and collapsed model groups.</li>
+              <li><strong>Planned: benchmark v2.</strong> Some configurations now perform very well on the current tasks. We plan a harder second version to make their differences easier to measure.</li>
+              <li><strong>Planned: a hard-task subset.</strong> A smaller set of tasks that many models still fail, for quicker benchmarking. Scope and release dates are not fixed yet.</li>
+            </ul>
+            <p><a href="https://github.com/alexshpunt/explicit-edit-benchmark" target="_blank" rel="noreferrer">See the project and contribution instructions on GitHub</a>. New reports broaden the evidence behind these comparisons.</p>
+          </div>
+        </section>
+        <section data-community-panel="participate" hidden>
+          <p>This benchmark grows through community reports. Run a full benchmark for your model and harness, then follow the project instructions to submit your results for checking and publication.</p>
+          <p><a href="https://github.com/alexshpunt/explicit-edit-benchmark" target="_blank" rel="noreferrer">Open the benchmark and contribution instructions on GitHub</a></p>
+          <p>Accepted reports help cover more model-provider routes and make comparisons better supported. Partial reports remain evidence, but do not enter full-run ratings.</p>
+        </section>
+      </dialog>
