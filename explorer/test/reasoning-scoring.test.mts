@@ -10,8 +10,8 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import { modelRouteIdentity } from "../modules/identity.mts";
 import { baselineHarnessScores, scoredCombinations } from "../modules/scoring.mts";
-import { summaryLeaderboards } from "../modules/summary-leaderboards.mts";
-import { createMatrix, matrixDisplayCells } from "../modules/matrix.mts";
+import { summaryLeaderboards } from "../views/summary-leaderboards/summary-leaderboards.mts";
+import { createMatrix, matrixDisplayCells } from "../views/matrix/matrix.mts";
 
 const row = (
   thinking: string | null,

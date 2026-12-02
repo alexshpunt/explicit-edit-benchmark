@@ -13,7 +13,7 @@ import { median } from "../modules/primitives.mts";
 import { runBatches } from "../modules/run-history-data.mts";
 
 void test("matrix groups only multiple visible routes or harnesses, including after baseline restriction", async () => {
-  const { createMatrix } = await import("../modules/matrix.mts");
+  const { createMatrix } = await import("../views/matrix/matrix.mts");
   const state = matrixState({
     snapshot: snapshot(),
     matrixGroups: new Set(["model", "harness", "extension"]),
@@ -47,7 +47,7 @@ void test("matrix groups only multiple visible routes or harnesses, including af
   assert.deepEqual(groupedMatrixCells([single, secondRoute]), [single, secondRoute]);
 });
 void test("matrix pins baseline first and ranks remaining harnesses best to worst", async () => {
-  const { matrixHarnessOrder } = await import("../modules/matrix.mts");
+  const { matrixHarnessOrder } = await import("../views/matrix/matrix.mts");
   const scores = {
     baselineHarness: "baseline-agent",
     harnesses: new Map([

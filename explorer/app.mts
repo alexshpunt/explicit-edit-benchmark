@@ -1,47 +1,29 @@
-import type {
-  AcceptedRun,
-  Configuration,
-  ExplorerSelection,
-  ExplorerState,
-  Filters,
-  MatrixCell,
-  Snapshot,
-} from "./types.mts";
-import { requiredElement, requiredHtml } from "./modules/dom.mts";
-import type { TableColumn } from "./modules/leaderboard.mts";
-import type { Grid } from "./vendor/gridjs-6.2.0.mjs";
-
-import { renderCommunity, installCommunityCards } from "./modules/community.mts";
-import { aggregateLeaderboard, withAcceptanceDates } from "./modules/published-leaderboard.mts";
-import { filterSnapshotRunRows } from "./modules/run-configurations.mts";
+import type { ExplorerSelection, ExplorerState, Filters, MatrixCell, Snapshot } from "./types.mts";
+import { closeOnOutsideClick, requiredHtml } from "./modules/dom.mts";
+import { createCardRoute } from "./views/details/card-route.mts";
+import { createLatestAdditions } from "./views/latest-additions/latest-additions.mts";
+import { createLeaderboard } from "./views/leaderboard/leaderboard.mts";
+import { renderCommunity, installCommunityCards } from "./views/community/community.mts";
 import {
-  canonicalModelFamily,
-  modelRouteLabel,
-  modelReasoning,
-  resolveHarnessVersion,
-} from "./modules/identity.mts";
-import { normalizeColumnLayout } from "./modules/preferences.mts";
+  aggregateLeaderboard,
+  withAcceptanceDates,
+  rankConfigurations,
+} from "./modules/published-leaderboard.mts";
+import { filterSnapshotRunRows } from "./modules/run-configurations.mts";
 import { latestHarnessConfigurations } from "./modules/matrix-data.mts";
 import { expandToolCounts } from "./modules/tool-evidence.mts";
 import { explorerSearch, parseExplorerControls, parseExplorerState } from "./modules/url-state.mts";
 import { DATASET_PAGE } from "./modules/dataset.mts";
 import { loadSnapshot } from "./modules/load-snapshot.mts";
 import { createRunEvidenceLoader } from "./modules/load-run-evidence.mts";
-import {
-  MATRIX_METRIC_KEY,
-  isMatrixMetric,
-  readPreference,
-  writePreference,
-} from "./modules/preferences.mts";
+import { MATRIX_METRIC_KEY, isMatrixMetric, readPreference } from "./modules/preferences.mts";
 import { mean } from "./modules/primitives.mts";
 import { createFilters } from "./modules/filters.mts";
-import { createLeaderboard, renderDataTable } from "./modules/leaderboard.mts";
-import { h } from "./vendor/gridjs-6.2.0.mjs";
-import { createDetails } from "./modules/details.mts";
-import { createComparison } from "./modules/comparison.mts";
-import { createMatrix } from "./modules/matrix.mts";
-import { createPareto } from "./modules/pareto.mts";
-import { createSummaryLeaderboards } from "./modules/summary-leaderboards.mts";
+import { createDetails } from "./views/details/details.mts";
+import { createComparison } from "./views/comparison/comparison.mts";
+import { createMatrix } from "./views/matrix/matrix.mts";
+import { createPareto } from "./views/pareto/pareto.mts";
+import { createSummaryLeaderboards } from "./views/summary-leaderboards/summary-leaderboards.mts";
 import { baselineHarnessScores } from "./modules/scoring.mts";
 
 const BASELINE_HARNESS = "baseline-agent";
@@ -56,8 +38,6 @@ const FILTER_LABELS = {
   benchmark: "Benchmark",
   taskFamily: "Task family",
 };
-
-const LEADERBOARD_LAYOUT_KEY = "benchmark-explorer:leaderboard-layout:v1";
 
 const initialControls = parseExplorerControls(location.search);
 const initialRoute = parseExplorerState(location.search);
@@ -194,122 +174,6 @@ function currentSearch() {
   return params.size ? `?${params.toString()}` : "";
 }
 
-let restoringCard = false;
-
-/**
- * Keep the open card in the URL, so the browser Back button walks the
- * drill-down path instead of leaving the explorer.
- */
-function setCard(value: string | null, push = true) {
-  const previous = state.card;
-  state.card = value;
-  if (restoringCard) return;
-  if (value) syncUrl(push);
-  else if (previous) syncUrl(false);
-}
-
-/** Stable identity of one configuration, used in card URLs. */
-function configToken(row: Configuration) {
-  return [
-    canonicalModelFamily(row.modelFamily),
-    row.provider ?? "unknown",
-    row.harnessFamily,
-    row.harnessVersion ?? "",
-    modelReasoning(row),
-    row.runId ?? "",
-  ].join("|");
-}
-
-/** Rows behind a card scope: "all", one configuration, or every harness. */
-function scopeOf(token: string) {
-  if (!token || token === "all") return state.configurations;
-  const [model, provider, harness, version = "", thinking = "", runId = ""] = token.split("|");
-  const rows = runId ? (state.snapshot?.runRows.all ?? []) : state.configurations;
-  return rows.filter(
-    (row) =>
-      (model === "*" || canonicalModelFamily(row.modelFamily) === model) &&
-      (provider === "*" || (row.provider ?? "unknown") === provider) &&
-      (harness === "*" || row.harnessFamily === harness) &&
-      (version === "" || (row.harnessVersion ?? "") === version) &&
-      (thinking === "" || modelReasoning(row) === thinking) &&
-      (runId === "" || row.runId === runId),
-  );
-}
-
-/**
- * Scope token for a card opened from a set of rows. One row keeps its exact
- * identity; a multi-row scope keeps its reasoning when all evidence agrees.
- */
-function scopeToken(rows: Configuration[]) {
-  const [first] = rows;
-  if (!first) return "all";
-  if (rows.length === 1) return configToken(first);
-  // Rows that span several harnesses describe a whole model, not one cell.
-  const harness =
-    new Set(rows.map((row) => row.harnessFamily)).size > 1 ? "*" : first.harnessFamily;
-  const runIds = new Set(rows.map((row) => row.runId).filter(Boolean));
-  return [
-    new Set(rows.map((row) => canonicalModelFamily(row.modelFamily))).size === 1
-      ? canonicalModelFamily(first.modelFamily)
-      : "*",
-    new Set(rows.map((row) => row.provider ?? "unknown")).size === 1
-      ? (first.provider ?? "unknown")
-      : "*",
-    harness,
-    new Set(rows.map((row) => row.harnessVersion ?? "")).size === 1
-      ? (first.harnessVersion ?? "")
-      : "",
-    new Set(rows.map(modelReasoning)).size === 1 ? modelReasoning(first) : "",
-    runIds.size === 1 ? [...runIds][0] : "",
-  ].join("|");
-}
-
-/** Reopen whatever card a URL points at. An empty value closes the dialog. */
-function openCard(value: string | null) {
-  const dialog = requiredElement("#cell-details", HTMLDialogElement);
-  const separator = value?.indexOf(":") ?? -1;
-  if (!value || separator < 0) {
-    dialog.close();
-    return;
-  }
-  const kind = value.slice(0, separator);
-  const payload = value.slice(separator + 1);
-  if (kind === "run") {
-    void openRunDetails(payload);
-    return;
-  }
-  if (kind === "config") {
-    openConfigurationDetails(scopeOf(payload));
-    return;
-  }
-  if (kind === "metric") {
-    const boundary = payload.indexOf("|");
-    const columnId = boundary < 0 ? payload : payload.slice(0, boundary);
-    const token = boundary < 0 ? "" : payload.slice(boundary + 1);
-    const [row] = scopeOf(token);
-    const index = row ? state.rows.indexOf(row) : -1;
-    if (row && index >= 0) openCellDetails(row, index, columnId);
-    else dialog.close();
-    return;
-  }
-  const boundary = payload.indexOf("|");
-  const name = boundary < 0 ? payload : payload.slice(0, boundary);
-  const scope = boundary < 0 ? "all" : payload.slice(boundary + 1);
-  if (kind === "model") openModelDetails(payload);
-  else if (kind === "harness") {
-    const [family = "", version = ""] = name.split("@");
-    const badgeVersion = state.views?.badges?.harnessFamily?.[family]?.harnessVersion;
-    const resolvedVersion =
-      version === "latest"
-        ? badgeVersion
-        : resolveHarnessVersion(state.configurations, family, version || null);
-    openHarnessDetails(family, resolvedVersion);
-  } else if (kind === "family") openTaskFamilyDetails(name, scopeOf(scope));
-  else if (kind === "task") openTaskDetails(name, scopeOf(scope));
-  else if (kind === "tool") openToolDetails(name, scopeOf(scope), scope !== "all");
-  else dialog.close();
-}
-
 function syncUrl(push = false) {
   const search = currentSearch();
   history[push ? "pushState" : "replaceState"](
@@ -322,8 +186,9 @@ function syncUrl(push = false) {
 
 const {
   matrixCells,
-  groupedMatrixCells,
-  renderMatrix,
+  groupOptions,
+  installControls: installMatrixControls,
+  renderCells,
   rowsForCell,
   cellKeyFromRow,
   toggleSelection,
@@ -338,124 +203,71 @@ const {
   openHarnessDetails: (...args) => openHarnessDetails(...args),
 });
 
-/** Percentage text with one decimal place, e.g. 0.9967 becomes "99.7%". */
-function percentText(value: number | null | undefined) {
-  return value == null ? "—" : `${(value * 100).toFixed(1)}%`;
-}
-
 const pareto = createPareto(state, toggleSelection, render, syncUrl);
-const {
-  COLUMN_BY_ID,
-  DEFAULT_COLUMN_IDS,
-  DEFAULT_COLUMN_LAYOUT,
-  REQUIRED_COLUMN_IDS,
-  saveColumnLayout,
-  clearColumnDropIndicators,
-  showColumnDropIndicator,
-  moveLeaderboardColumn,
-  applyLeaderboardColumnLayout,
-  renderColumnSettings,
-  renderResultsTable,
-  addOverflowTitles,
-} = createLeaderboard(state, {
+
+const leaderboard = createLeaderboard(state, {
   mean,
-  percentText,
-  readPreference,
-  writePreference,
-  LEADERBOARD_LAYOUT_KEY,
   openModelDetails: (...args) => openModelDetails(...args),
   openHarnessDetails: (...args) => openHarnessDetails(...args),
   openCellDetails: (...args) => openCellDetails(...args),
-  ensureLeaderboardTable: (...args) => ensureLeaderboardTable(...args),
-  getLeaderboardTableObserver: () => getLeaderboardTableObserver(),
 });
 
 const loadRunEvidence = createRunEvidenceLoader(state);
 
+const details = createDetails(state, {
+  DATASET_PAGE,
+  mean,
+  setCard: (value) => cardRoute.setCard(value),
+  selectedValues,
+  activeFilters,
+  render,
+  syncUrl,
+  rowsForCell,
+  cellKeyFromRow,
+  COLUMN_BY_ID: leaderboard.COLUMN_BY_ID,
+  loadRunEvidence,
+});
 const {
   openConfigurationDetails,
   openRunDetails,
   openModelDetails,
   openHarnessDetails,
   openTaskFamilyDetails,
-  openTaskDetails,
   openToolDetails,
   openCellDetails,
-  familyScore,
-  formatNumber,
-  closeOnOutsideClick,
-} = createDetails(state, {
-  DATASET_PAGE,
-  percentText,
-  mean,
-  scopeToken,
-  configToken,
-  setCard,
-  selectedValues,
-  activeFilters,
-  render,
-  syncUrl,
-  rowsForCell,
-  cellKeyFromRow,
-  COLUMN_BY_ID,
-  loadRunEvidence,
-  pooledFamilyScore: (...args) => pooledFamilyScore(...args),
-});
-
+} = details;
+const cardRoute = createCardRoute(state, details, syncUrl);
 const renderSummaryLeaderboards = createSummaryLeaderboards(openConfigurationDetails);
-
-const { renderComparison, pooledFamilyScore } = createComparison(state, {
+const { renderComparison, installControls: installComparisonControls } = createComparison(state, {
   mean,
   COLORS,
   rowsForCell,
   cellKeyFromRow,
-  familyScore,
+  render,
+  syncUrl,
   activeFilters,
   openConfigurationDetails,
   openTaskFamilyDetails,
   openToolDetails,
 });
-
-const {
-  renderActiveFilters,
-  buildFilterMenus,
-  ensureLeaderboardTable,
-  getLeaderboardTableObserver,
-  matchesRanges,
-  renderRangeFilters,
-} = createFilters(state, {
+const filters = createFilters(state, {
   FILTER_LABELS,
   selectedValues,
   render,
   syncUrl,
-  renderMatrixState,
-  matrixCells,
-  COLUMN_BY_ID,
-  clearColumnDropIndicators,
-  showColumnDropIndicator,
-  moveLeaderboardColumn,
-  applyLeaderboardColumnLayout,
-  addOverflowTitles,
-  formatNumber,
+  renderGroupOptions: groupOptions,
+});
+const { renderActiveFilters, buildFilterMenus } = filters;
+const { matchesRanges, renderRangeFilters } = leaderboard.installControls({
+  selectedValues,
+  render,
+  placeFilterPopover: filters.placeFilterPopover,
+  repositionFilterPopover: filters.repositionFilterPopover,
+  openFilterCategory: filters.openFilterCategory,
 });
 
 function renderMatrixState(cells: MatrixCell[]): void {
-  requiredElement("#matrix-baseline-only", HTMLInputElement).checked = state.matrixBaselineOnly;
-
-  for (const cell of cells) state.matrixCellCache.set(cell.key, cell);
-  const visible = groupedMatrixCells(cells);
-  const modelRoutes = new Set(
-    visible.map((cell) =>
-      state.matrixGroups.has("model") ? cell.model.split("\t")[0] : cell.model,
-    ),
-  ).size;
-  const harnessColumns = new Set(
-    visible.filter((cell) => !cell.overall).map((cell) => cell.columnKey),
-  ).size;
-  requiredHtml("#summary-context").textContent =
-    `${modelRoutes} ${state.matrixGroups.has("model") ? "model families" : "model routes"} · ${harnessColumns} harness columns`;
-  for (const cell of visible) state.matrixCellCache.set(cell.key, cell);
-  renderMatrix(visible);
+  renderCells(cells);
   renderComparison(cells);
 }
 function render(): void {
@@ -473,11 +285,7 @@ function render(): void {
     snapshot.index.runs.map((run) => run.runId),
   );
   state.allRows = aggregateLeaderboard(snapshot.views);
-  state.configurations = configurationRows.toSorted(
-    (left, right) =>
-      Number(right.fullBenchmark) - Number(left.fullBenchmark) ||
-      (right.score ?? 0) - (left.score ?? 0),
-  );
+  state.configurations = rankConfigurations(configurationRows);
   state.compactConfigurations = compactRows;
   state.paretoCells = matrixCells(state.configurations, state.compactConfigurations, new Set());
   state.matrixCellCache = new Map(state.paretoCells.map((cell) => [cell.key, cell]));
@@ -486,10 +294,10 @@ function render(): void {
     state.compactConfigurations,
     state.expandedHarnesses,
   );
-  renderMatrixState(cells);
+  renderCells(cells);
   pareto.render(state.paretoCells);
   renderComparison(cells);
-  renderResultsTable(configurationRows.filter(matchesRanges));
+  leaderboard.renderResultsTable(configurationRows.filter(matchesRanges));
   renderRangeFilters();
   buildFilterMenus(state.allRows);
   renderActiveFilters();
@@ -498,175 +306,12 @@ function render(): void {
   );
 }
 
-/** Show five to eight additions, fitting the desktop intro without padding out the header. */
-function fitRecentRuns() {
-  const items = [...requiredHtml("#recent-runs").querySelectorAll<HTMLLIElement>(":scope > li")];
-  items.forEach((item) => {
-    item.hidden = false;
-  });
-  let count = Math.min(5, items.length);
-  const last = items.at(-1);
-  if (window.matchMedia("(min-width: 901px)").matches && last) {
-    const card = requiredHtml(".editorial-data");
-    const budget = requiredHtml(".editorial-intro").getBoundingClientRect().height;
-    const bottomPadding = card.getBoundingClientRect().bottom - last.getBoundingClientRect().bottom;
-    for (let index = 5; index < items.length; index++) {
-      const item = items[index];
-      if (
-        !item ||
-        item.getBoundingClientRect().bottom - card.getBoundingClientRect().top + bottomPadding >
-          budget
-      )
-        break;
-      count = index + 1;
-    }
-  }
-  items.forEach((item, index) => {
-    item.hidden = index >= count;
-  });
-}
-const recentRunsObserver = new ResizeObserver(fitRecentRuns);
-recentRunsObserver.observe(requiredHtml(".editorial-intro"));
-window.addEventListener("resize", fitRecentRuns);
-void document.fonts.ready.then(fitRecentRuns);
-
-function renderRecentRuns(snapshot: Snapshot) {
-  requiredHtml("#header-run-count").textContent = snapshot.index.runs.length.toLocaleString();
-  const list = requiredHtml("#recent-runs");
-  const profiles = new Map<string, Snapshot["profiles"][number]>();
-  for (const profile of state.profiles) {
-    if (!profiles.has(profile.runId)) profiles.set(profile.runId, profile);
-  }
-  list.replaceChildren(
-    ...snapshot.recentRuns.map((run) => {
-      const profile = profiles.get(run.runId);
-      const item = document.createElement("li");
-      const link = document.createElement("a");
-      const url = new URL(currentSearch() || location.pathname, location.href);
-      url.searchParams.set("card", `run:${run.runId}`);
-      link.href = url.href;
-      const score = document.createElement("strong");
-      score.className = "recent-score";
-      score.textContent = run.score == null ? "—" : (run.score * 100).toFixed(1);
-      score.title = run.score == null ? "No full-run score" : "Median score of full configurations";
-      const firstDivider = document.createElement("span");
-      firstDivider.className = "recent-divider";
-      firstDivider.setAttribute("aria-hidden", "true");
-      const date = document.createElement("time");
-      date.dateTime = run.acceptedAt ?? "";
-      date.textContent = new Intl.DateTimeFormat("en", {
-        month: "short",
-        day: "numeric",
-        year: "numeric",
-        timeZone: "UTC",
-      }).format(new Date(run.acceptedAt ?? 0));
-      date.title = `Added to the dataset ${run.acceptedAt}`;
-      const secondDivider = firstDivider.cloneNode();
-      const label = document.createElement("span");
-      const name = document.createElement("strong");
-      name.textContent = profile
-        ? `${modelRouteLabel(profile)} · ${profile.harnessFamily ?? profile.harnessId ?? "Harness"}`
-        : run.runId;
-      const id = document.createElement("small");
-      id.textContent = run.runId;
-      if (run.submittedBy?.accountId) id.textContent += ` · by @${run.submittedBy.accountId}`;
-      link.title = `${name.textContent} · ${run.runId}`;
-      label.className = "recent-identity";
-      label.append(name, id);
-      const arrow = document.createElement("span");
-      arrow.setAttribute("aria-hidden", "true");
-      arrow.textContent = "↗";
-      link.append(score, firstDivider, date, secondDivider, label, arrow);
-      link.addEventListener("click", (event) => {
-        if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey)
-          return;
-        event.preventDefault();
-        void openRunDetails(run.runId);
-      });
-      item.append(link);
-      return item;
-    }),
-  );
-  fitRecentRuns();
-}
-let additionsGrid: Grid | undefined;
-function renderAllAdditions() {
-  const snapshot = state.snapshot;
-  if (!snapshot) return;
-  const profiles = new Map<string, Snapshot["profiles"][number]>();
-  for (const profile of state.profiles)
-    if (!profiles.has(profile.runId)) profiles.set(profile.runId, profile);
-  const rows = snapshot.acceptedRuns.map((run) => ({
-    ...run,
-    profile: profiles.get(run.runId),
-  }));
-  const columns: TableColumn<AcceptedRun & { profile?: Snapshot["profiles"][number] }>[] = [
-    {
-      id: "dateAdded",
-      name: "Date added",
-      sort: false,
-      cell: (row) =>
-        new Intl.DateTimeFormat("en", {
-          month: "short",
-          day: "numeric",
-          year: "numeric",
-          timeZone: "UTC",
-        }).format(new Date(row.acceptedAt ?? 0)),
-    },
-    {
-      id: "score",
-      name: "Score",
-      sort: false,
-      cell: (row) => (row.score == null ? "—" : Number((row.score * 100).toFixed(1))),
-    },
-    {
-      id: "model",
-      name: "Provider / model",
-      sort: false,
-      cell: (row) => modelRouteLabel(row.profile ?? {}),
-    },
-    {
-      id: "agent",
-      name: "Agent / harness",
-      sort: false,
-      cell: (row) =>
-        `${row.profile?.agentFamily ?? "Agent"} / ${row.profile?.harnessFamily ?? row.profile?.harnessId ?? "Harness"}`,
-    },
-    { id: "run", name: "Run", sort: false, cell: (row) => row.runId },
-  ];
-  additionsGrid?.destroy();
-  const host = requiredHtml("#additions-grid");
-  host.replaceChildren();
-  additionsGrid = renderDataTable(host, rows, columns, {
-    className: "results-table",
-    onCell: ({ cell, row }) =>
-      h(
-        "button",
-        {
-          type: "button",
-          className: "cell-detail",
-          title: `Open ${row.runId}`,
-          onClick: () => {
-            requiredElement("#additions-dialog", HTMLDialogElement).close();
-            void openRunDetails(row.runId);
-          },
-        },
-        String(cell),
-      ),
-  });
-}
-
 let initialViewRestored = false;
 
+const latestAdditions = createLatestAdditions(currentSearch, (runId) => void openRunDetails(runId));
 installCommunityCards();
-
-requiredHtml("#view-all-additions").addEventListener("click", () => {
-  renderAllAdditions();
-  requiredElement("#additions-dialog", HTMLDialogElement).showModal();
-});
-requiredHtml("#close-additions").addEventListener("click", () =>
-  requiredElement("#additions-dialog", HTMLDialogElement).close(),
-);
+installComparisonControls();
+installMatrixControls();
 
 function installSnapshot(snapshot: Snapshot, freshness: string) {
   state.snapshot = snapshot;
@@ -684,21 +329,15 @@ function installSnapshot(snapshot: Snapshot, freshness: string) {
     BASELINE_HARNESS,
   );
   renderCommunity(snapshot, (runId) => void openRunDetails(runId));
-  renderRecentRuns(snapshot);
+  requiredHtml("#header-run-count").textContent = snapshot.index.runs.length.toLocaleString();
+  latestAdditions.render(snapshot);
   hideLoader();
   render();
   setStatus("ready", `${freshness} · Dataset ${snapshot.revision.slice(0, 8)}`);
   if (!initialViewRestored) {
     initialViewRestored = true;
     const initialCard = new URLSearchParams(location.search).get("card");
-    if (initialCard) {
-      restoringCard = true;
-      try {
-        openCard(initialCard);
-      } finally {
-        restoringCard = false;
-      }
-    }
+    if (initialCard) cardRoute.restore(initialCard);
     syncUrl();
     if (location.hash === "#matrix-title") requiredHtml("#matrix-title").scrollIntoView();
   }
@@ -712,14 +351,6 @@ document.addEventListener("pointerdown", (event) => {
       overlay.removeAttribute("open");
   }
 });
-requiredElement("#cell-details", HTMLDialogElement).addEventListener("close", () => setCard(null));
-
-requiredHtml("#clear-selection").addEventListener("click", () => {
-  state.selected.clear();
-  render();
-  syncUrl(true);
-});
-
 requiredHtml("#reset-filters").addEventListener("click", () => {
   for (const values of state.filters.values()) values.clear();
   state.rangeFilters.clear();
@@ -795,45 +426,8 @@ window.addEventListener("popstate", () => {
     buildFilterMenus(state.allRows);
   }
   // The card is part of the path too, so Back returns to the previous one.
-  restoringCard = true;
-  try {
-    openCard(params.get("card"));
-  } finally {
-    restoringCard = false;
-  }
+  cardRoute.restore(params.get("card"));
 });
-
-const matrixBaselineToggle = requiredElement("#matrix-baseline-only", HTMLInputElement);
-matrixBaselineToggle.addEventListener("change", () => {
-  state.matrixBaselineOnly = matrixBaselineToggle.checked;
-  renderMatrixState(
-    matrixCells(state.configurations, state.compactConfigurations, state.expandedHarnesses),
-  );
-  syncUrl();
-});
-
-const matrixMetricSelect = requiredElement("#matrix-metric", HTMLSelectElement);
-matrixMetricSelect.addEventListener("change", () => {
-  state.matrixMetric = isMatrixMetric(matrixMetricSelect.value)
-    ? matrixMetricSelect.value
-    : "score";
-  writePreference(MATRIX_METRIC_KEY, state.matrixMetric);
-  render();
-  syncUrl();
-});
-
-requiredHtml("#reset-columns").addEventListener("click", () => {
-  state.columnLayout = normalizeColumnLayout(
-    DEFAULT_COLUMN_IDS,
-    DEFAULT_COLUMN_LAYOUT,
-    REQUIRED_COLUMN_IDS,
-  );
-  saveColumnLayout();
-  renderColumnSettings();
-  applyLeaderboardColumnLayout();
-});
-
-renderColumnSettings();
 
 void loadSnapshot(installSnapshot, setLoader, (revision) =>
   setStatus("ready", `Published snapshot · Dataset ${revision.slice(0, 8)}`),

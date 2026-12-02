@@ -2,7 +2,7 @@ import { present } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 import { baselineHarnessScores, combinationScore, modelRowsScore } from "../modules/scoring.mts";
-import { summaryLeaderboards } from "../modules/summary-leaderboards.mts";
+import { summaryLeaderboards } from "../views/summary-leaderboards/summary-leaderboards.mts";
 
 const row = (
   modelFamily: string,

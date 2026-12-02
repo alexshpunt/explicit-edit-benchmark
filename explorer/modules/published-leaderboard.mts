@@ -2,7 +2,7 @@ import type { Configuration, Filters, Snapshot, Views } from "../types.mts";
 import { canonicalModelFamily, modelReasoning, modelRouteIdentity } from "./identity.mts";
 import { matchesFilter, taskFamily } from "./observation-filters.mts";
 import { isRecord, mean } from "./primitives.mts";
-import { fullBenchmarkRun, scoreExactRates } from "./scoring.mts";
+import { aggregateGroupScore, fullBenchmarkRun, scoreExactRates } from "./scoring.mts";
 
 function comparableText(value: unknown): string {
   if (typeof value === "string") return value;
@@ -25,6 +25,27 @@ export function precomputedFamilyScore(views: Views | null, row: Configuration, 
     null
   );
 }
+/** Score a family by pooling the per-task evidence of full configurations. */
+export function pooledFamilyScore(
+  views: Views | null,
+  rows: readonly Configuration[],
+  family: string,
+) {
+  return aggregateGroupScore(
+    rows
+      .filter((row) => row.fullBenchmark)
+      .flatMap((row) => precomputedFamilyScore(views, row, family) ?? []),
+  );
+}
+
+export function rankConfigurations(rows: readonly Configuration[]) {
+  return rows.toSorted(
+    (left, right) =>
+      Number(right.fullBenchmark) - Number(left.fullBenchmark) ||
+      (right.score ?? 0) - (left.score ?? 0),
+  );
+}
+
 function leaderboardRowsForFamilies(rows: readonly Configuration[], families: readonly string[]) {
   const wanted = new Set(families);
   const benchmarkTasks = new Set(

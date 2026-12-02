@@ -85,9 +85,10 @@ node scripts/browser-in-container.mts npm run test:visual -- --grep 'all three l
 
 ## Project structure
 
-- `app.mts` is the browser entry point. The interactive view modules in `modules/` render and respond to input.
-- `index.html` sets page order and stylesheet order. `scripts/build-static.mts` inlines the view fragments from `views/` into the published page, so the browser does not fetch HTML fragments.
-- `views/<view>/` contains markup and styles owned by that view. Run history creates its markup inside the details dialog and has its own stylesheet. Shared layout and theme styles stay in `styles/`.
-- `modules/load-snapshot.mts`, `modules/load-run-evidence.mts`, and `modules/dataset.mts` handle published data and verification. `modules/scoring.mts` owns score calculations. `scripts/build-snapshot.mts` builds the revision-pinned snapshot.
+- `app.mts` composes the views, holds page-wide state, and coordinates snapshot loading, filters, selection, and browser history.
+- `index.html` sets page and stylesheet order. `scripts/build-static.mts` inlines view fragments; the browser loads no HTML fragments.
+- `views/<view>/` contains the view's controller, markup, and styles: summary leaderboards, runs leaderboard, matrix, Pareto, comparison, community, latest additions, and details. Run history has its own controller and styles; it builds its markup inside the details dialog.
+- `modules/` contains shared code. Snapshot and run evidence loading, data aggregation, and scoring do not depend on views. Use `modules/scoring.mts` for scores and `modules/data-table.mts` for shared Grid.js rendering. `styles/` holds shared styles.
+- `scripts/build-snapshot.mts` builds the revision-pinned Dataset snapshot.
 
 Results should lead to their details, a useful filtered view or published evidence. Keep the Explorer tied to the checked Dataset snapshot and fetch a run's files only when that run is opened.

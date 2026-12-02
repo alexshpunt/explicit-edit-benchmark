@@ -5,30 +5,27 @@ import type {
   MatrixCell,
   Mean,
   RowsForCell,
-} from "../types.mts";
-import { requiredHtml } from "./dom.mts";
+  SyncUrl,
+} from "../../types.mts";
+import { requiredHtml } from "../../modules/dom.mts";
 
 interface ComparisonActions {
   mean: Mean;
   COLORS: readonly string[];
   rowsForCell: RowsForCell;
+  render: () => void;
+  syncUrl: SyncUrl;
   cellKeyFromRow: (row: Configuration) => string;
-  familyScore: (row: Configuration, family: string) => Configuration | null;
   activeFilters: () => Filters;
   openConfigurationDetails: (rows: Configuration[]) => void;
   openTaskFamilyDetails: (family: string, rows: Configuration[]) => void;
   openToolDetails: (tool: string, rows: Configuration[], narrowed: boolean) => void;
 }
 
-import { aggregateGroupScore } from "./scoring.mts";
-import { aggregateToolUsage } from "./tool-evidence.mts";
-import { modelRouteLabelFromIdentity } from "./identity.mts";
-import { taskFamily } from "./observation-filters.mts";
-
-/** Compact version marker, e.g. "codex-cli 0.153.4" becomes "0.153.4". */
-export function compactVersion(version: string | null | undefined) {
-  return version?.match(/[\d][\w.-]*$/u)?.[0] ?? version ?? "unknown";
-}
+import { aggregateToolUsage } from "../../modules/tool-evidence.mts";
+import { compactVersion, modelRouteLabelFromIdentity } from "../../modules/identity.mts";
+import { taskFamily } from "../../modules/observation-filters.mts";
+import { pooledFamilyScore } from "../../modules/published-leaderboard.mts";
 
 /** Create comparison tables for selected matrix cells. */
 export function createComparison(
@@ -37,27 +34,17 @@ export function createComparison(
     mean,
     COLORS,
     rowsForCell,
+    render,
+    syncUrl,
     cellKeyFromRow,
-    familyScore,
     activeFilters,
     openConfigurationDetails,
     openTaskFamilyDetails,
     openToolDetails,
   }: ComparisonActions,
 ) {
-  /**
-   * Pooled family score of a set of configurations, from the shared aggregation.
-   * The trials of every configuration are pooled per task, so a whole model and
-   * one of its harnesses are measured the same way.
-   */
-  function pooledFamilyScore(rows: Configuration[], family: string) {
-    return aggregateGroupScore(
-      rows.filter((row) => row.fullBenchmark).flatMap((row) => familyScore(row, family) ?? []),
-    );
-  }
-
   function familyEntry(cell: MatrixCell, family: string) {
-    const group = pooledFamilyScore(rowsForCell(cell), family);
+    const group = pooledFamilyScore(state.views, rowsForCell(cell), family);
     return group.score == null
       ? null
       : {
@@ -343,5 +330,13 @@ export function createComparison(
     renderTaskFamilies(selectedCells);
   }
 
-  return { renderComparison, pooledFamilyScore };
+  function installControls() {
+    requiredHtml("#clear-selection").addEventListener("click", () => {
+      state.selected.clear();
+      render();
+      syncUrl(true);
+    });
+  }
+
+  return { renderComparison, installControls };
 }

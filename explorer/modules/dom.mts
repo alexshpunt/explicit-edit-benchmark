@@ -33,3 +33,21 @@ export function popoverPosition(
       : Math.max(12, trigger.top - menu.height - gap);
   return { left, top };
 }
+
+/**
+ * Close the dialog when the click lands outside it. The click target is the
+ * dialog itself for the backdrop, so the coordinates decide whether the press
+ * was really outside the panel or just on its padding.
+ */
+export function closeOnOutsideClick(dialog: HTMLDialogElement) {
+  dialog.addEventListener("click", (event) => {
+    if (event.target !== dialog) return;
+    const box = dialog.getBoundingClientRect();
+    const inside =
+      event.clientX >= box.left &&
+      event.clientX <= box.right &&
+      event.clientY >= box.top &&
+      event.clientY <= box.bottom;
+    if (!inside) dialog.close();
+  });
+}

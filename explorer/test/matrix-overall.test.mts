@@ -1,7 +1,7 @@
 import { present } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matrixAcrossModels } from "../modules/matrix.mts";
+import { matrixAcrossModels } from "../views/matrix/matrix.mts";
 
 const cell = (model: string, score: number) => ({
   model,

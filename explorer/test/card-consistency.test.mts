@@ -4,7 +4,7 @@ import test from "node:test";
 
 const source = (
   await Promise.all(
-    ["../dist/modules/details.mjs", "../dist/app.mjs"].map((path) =>
+    ["../dist/views/details/details.mjs", "../dist/views/details/card-route.mjs"].map((path) =>
       readFile(new URL(path, import.meta.url), "utf8"),
     ),
   )

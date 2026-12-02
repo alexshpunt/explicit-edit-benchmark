@@ -7,10 +7,10 @@ import type {
   RunEvidence,
   SelectedValues,
   SyncUrl,
-} from "../types.mts";
-import type { DistributionSample, LeaderboardColumn } from "./leaderboard.mts";
-import type { HistoryOptions } from "./run-history.mts";
-import { requiredElement, requiredHtml } from "./dom.mts";
+} from "../../types.mts";
+import type { DistributionSample, LeaderboardColumn } from "../leaderboard/leaderboard.mts";
+import type { HistoryOptions } from "../run-history/run-history.mts";
+import { requiredElement, requiredHtml } from "../../modules/dom.mts";
 
 type DetailLine = readonly [string, string];
 type FilterEntry = readonly [string, string | null | undefined];
@@ -34,10 +34,7 @@ interface GroupDetail {
 }
 interface DetailsActions {
   DATASET_PAGE: string;
-  percentText: (value: number | null | undefined) => string;
   mean: Mean;
-  scopeToken: (rows: Configuration[]) => string;
-  configToken: (row: Configuration) => string;
   setCard: (value: string | null) => void;
   selectedValues: SelectedValues;
   activeFilters: () => Filters;
@@ -47,33 +44,30 @@ interface DetailsActions {
   cellKeyFromRow: (row: Configuration) => string;
   COLUMN_BY_ID: ReadonlyMap<string, LeaderboardColumn>;
   loadRunEvidence: (runId: string) => Promise<RunEvidence>;
-  pooledFamilyScore: (rows: Configuration[], family: string) => { score: number | null } | null;
 }
 
-import { combinationScore, modelRowsScore } from "./scoring.mts";
-import { aggregateGroupScore } from "./scoring.mts";
+import { aggregateGroupScore, combinationScore, modelRowsScore } from "../../modules/scoring.mts";
 import {
   canonicalModelFamily,
+  compactVersion,
   modelRouteIdentity,
   modelRouteLabel,
   modelReasoning,
-} from "./identity.mts";
-import { describeDistribution } from "./primitives.mts";
-import { precomputedFamilyScore } from "./published-leaderboard.mts";
-import { taskFamily } from "./observation-filters.mts";
-import { toolTrialCounts } from "./tool-evidence.mts";
-import { compactVersion } from "./comparison.mts";
-import { publicationDateText, renderConfigurationHistory } from "./run-history.mts";
+} from "../../modules/identity.mts";
+import { describeDistribution } from "../../modules/primitives.mts";
+import { pooledFamilyScore, precomputedFamilyScore } from "../../modules/published-leaderboard.mts";
+import { taskFamily } from "../../modules/observation-filters.mts";
+import { toolTrialCounts } from "../../modules/tool-evidence.mts";
+import { configToken, scopeToken } from "./card-route.mts";
+import { formatNumber, percentText } from "../../modules/display-format.mts";
+import { publicationDateText, renderConfigurationHistory } from "../run-history/run-history.mts";
 
 /** Create the shared cards and detail-dialog helpers. */
 export function createDetails(
   state: ExplorerState,
   {
     DATASET_PAGE,
-    percentText,
     mean,
-    scopeToken,
-    configToken,
     setCard,
     selectedValues,
     activeFilters,
@@ -83,13 +77,8 @@ export function createDetails(
     cellKeyFromRow,
     COLUMN_BY_ID,
     loadRunEvidence,
-    pooledFamilyScore,
   }: DetailsActions,
 ) {
-  function formatNumber(value: number, decimals: number) {
-    return decimals ? value.toFixed(decimals) : Math.round(value).toLocaleString();
-  }
-
   function detailList(entries: readonly DetailLine[]) {
     const list = document.createElement("dl");
     list.className = "details-metrics";
@@ -193,24 +182,6 @@ export function createDetails(
       ]),
     );
     return section;
-  }
-
-  /**
-   * Close the dialog when the click lands outside it. The click target is the
-   * dialog itself for the backdrop, so the coordinates decide whether the press
-   * was really outside the panel or just on its padding.
-   */
-  function closeOnOutsideClick(dialog: HTMLDialogElement) {
-    dialog.addEventListener("click", (event) => {
-      if (event.target !== dialog) return;
-      const box = dialog.getBoundingClientRect();
-      const inside =
-        event.clientX >= box.left &&
-        event.clientX <= box.right &&
-        event.clientY >= box.top &&
-        event.clientY <= box.bottom;
-      if (!inside) dialog.close();
-    });
   }
 
   /**
@@ -912,11 +883,6 @@ export function createDetails(
     });
   }
 
-  /** Official family score for one configuration, from the shared aggregation. */
-  function familyScore(row: Configuration, family: string) {
-    return precomputedFamilyScore(state.views, row, family);
-  }
-
   /** Per-task rates of one family, read from the trial samples already loaded. */
   function familyTasks(rows: Configuration[], family: string) {
     const byTask = new Map<string, { trials: number; first: number; final: number }>();
@@ -950,7 +916,7 @@ export function createDetails(
     const scored = rows
       .filter((row) => row.fullBenchmark)
       .flatMap((row) => {
-        const score = familyScore(row, family);
+        const score = precomputedFamilyScore(state.views, row, family);
         return score ? [{ row, score }] : [];
       });
     const [only] = scored;
@@ -973,7 +939,7 @@ export function createDetails(
       explain.append(
         scope,
         detailList([
-          ["Family score", percentText(pooledFamilyScore(rows, family)?.score)],
+          ["Family score", percentText(pooledFamilyScore(state.views, rows, family).score)],
           ["Configurations", String(scored.length)],
           ["Median family score", spread ? `${spread.median.toFixed(1)}%` : "—"],
           ["Best family score", spread ? `${spread.max.toFixed(1)}%` : "—"],
@@ -1007,7 +973,7 @@ export function createDetails(
     const comparison = state.configurations
       .filter((row) => row.fullBenchmark)
       .flatMap((row) => {
-        const score = familyScore(row, family);
+        const score = precomputedFamilyScore(state.views, row, family);
         return score ? [{ row, score }] : [];
       })
       .toSorted((left, right) => (right.score.score ?? 0) - (left.score.score ?? 0));
@@ -1287,8 +1253,5 @@ export function createDetails(
     openTaskDetails,
     openToolDetails,
     openCellDetails,
-    familyScore,
-    formatNumber,
-    closeOnOutsideClick,
   };
 }

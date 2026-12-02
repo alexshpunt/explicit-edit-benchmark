@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import test from "node:test";
 import type { TestContext } from "node:test";
 import { present } from "./support/explorer-fixtures.mts";
-import { communityOverview, typicalRange } from "../modules/community.mts";
+import { communityOverview, typicalRange } from "../views/community/community.mts";
 
 const row = (modelFamily: string, runId: string, cost = 1, duration = 600) => ({
   modelFamily,
@@ -62,7 +62,7 @@ function installDocument(
 }
 
 void test("header card links show one relevant panel without rebuilding contributor evidence", async (t) => {
-  const { installCommunityCards } = await import("../modules/community.mts");
+  const { installCommunityCards } = await import("../views/community/community.mts");
   const keys = ["participate", "contributors", "cost", "time", "method", "news"];
   const panels = ["participate", "contributors", "measurements", "method", "news"].map((key) => {
     const panel = new CommunityNode();
@@ -101,7 +101,7 @@ void test("header card links show one relevant panel without rebuilding contribu
   }
 });
 void test("time estimate uses concurrency ten and keeps the measured sum and caveat", async (t) => {
-  const { renderCommunity } = await import("../modules/community.mts");
+  const { renderCommunity } = await import("../views/community/community.mts");
   const nodes = new Map<string, CommunityNode>();
   installDocument(t, {
     querySelector: (selector) => {

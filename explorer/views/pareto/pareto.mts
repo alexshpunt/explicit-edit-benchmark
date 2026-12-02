@@ -1,9 +1,9 @@
-import type { Configuration, ExplorerState, MatrixCell, SyncUrl } from "../types.mts";
-import { requiredElement, requiredHtml } from "./dom.mts";
+import type { Configuration, ExplorerState, MatrixCell, SyncUrl } from "../../types.mts";
+import { requiredElement, requiredHtml } from "../../modules/dom.mts";
 type Point = ReturnType<typeof paretoPoints<Configuration, MatrixCell>>["points"][number];
 
-import { paretoFrontier, paretoPoints, paretoReasoningLinks } from "./pareto-data.mts";
-import { modelRouteLabel } from "./identity.mts";
+import { paretoFrontier, paretoPoints, paretoReasoningLinks } from "../../modules/pareto-data.mts";
+import { modelRouteLabel } from "../../modules/identity.mts";
 
 const NS = "http://www.w3.org/2000/svg";
 const money = (value: number) => `$${value.toFixed(value < 0.1 ? 3 : value < 1 ? 2 : 1)}`;

@@ -6,17 +6,8 @@ import type {
   MetricName,
   OpenHarness,
   TrialSample,
-} from "../types.mts";
-import type { CellValue, Column as GridColumn, VirtualNode } from "../vendor/gridjs-6.2.0.mjs";
-import { requiredElement, requiredHtml } from "./dom.mts";
-
-export interface TableColumn<T> {
-  id: string;
-  name: string;
-  sort?: boolean;
-  range?: { value: (row: T) => number | null; decimals: number; unit: string };
-  cell: (row: T, index: number) => CellValue;
-}
+} from "../../types.mts";
+import { requiredElement, requiredHtml } from "../../modules/dom.mts";
 
 export interface DistributionSample {
   values: readonly (number | null | undefined)[];
@@ -37,21 +28,11 @@ export interface LeaderboardColumn extends TableColumn<Configuration> {
   };
 }
 
-interface DataTableOptions<T, C extends TableColumn<T>> {
-  className?: string;
-  onCell?: (entry: { cell: CellValue; column: C; index: number; row: T }) => string | VirtualNode;
-}
 interface LeaderboardActions {
   mean: Mean;
-  percentText: (value: number | null | undefined) => string;
-  readPreference: (key: string) => unknown;
-  writePreference: (key: string, value: unknown) => void;
-  LEADERBOARD_LAYOUT_KEY: string;
   openModelDetails: (route: string) => void;
   openHarnessDetails: OpenHarness;
   openCellDetails: (row: Configuration, index: number, columnId: string) => void;
-  ensureLeaderboardTable: () => void;
-  getLeaderboardTableObserver: () => MutationObserver | undefined;
 }
 
 interface ColumnMove {
@@ -65,46 +46,25 @@ interface LayoutChanges {
   visibilityId?: string | null;
 }
 
-import { canonicalModelFamily, modelRouteIdentity, modelRouteLabel } from "./identity.mts";
-import { moveColumn, normalizeColumnLayout } from "./preferences.mts";
-import { Grid, h } from "../vendor/gridjs-6.2.0.mjs";
+import {
+  canonicalModelFamily,
+  modelRouteIdentity,
+  modelRouteLabel,
+} from "../../modules/identity.mts";
+import { renderDataTable, type TableColumn } from "../../modules/data-table.mts";
+import { percentText } from "../../modules/display-format.mts";
+import { installTableControls } from "./table-controls.mts";
+import { rankConfigurations } from "../../modules/published-leaderboard.mts";
+import { h, type Grid } from "../../vendor/gridjs-6.2.0.mjs";
+import {
+  moveColumn,
+  normalizeColumnLayout,
+  readPreference,
+  writePreference,
+} from "../../modules/preferences.mts";
 
-/** Render the shared Explorer data-table shell with caller-defined rows and columns. */
-export function renderDataTable<T, C extends TableColumn<T>>(
-  host: HTMLElement,
-  rows: T[],
-  columns: C[],
-  { className = "results-table", onCell }: DataTableOptions<T, C> = {},
-) {
-  const data = rows.map((row, index) => [
-    ...columns.map((column) => column.cell(row, index)),
-    index,
-  ]);
-  const gridColumns: GridColumn[] = columns.map((column) => ({
-    name: column.name,
-    id: column.id,
-    sort: column.sort === false ? false : {},
-    attributes: {
-      "data-column-id": column.id,
-      "data-value-kind": column.range || column.id === "#" ? "number" : "text",
-    },
-    formatter: (cell, gridRow) => {
-      const index = gridRow.cells.at(-1)?.data;
-      if (typeof index !== "number") return cell == null ? "—" : String(cell);
-      const row = rows[index];
-      if (!row || !onCell) return cell == null ? "—" : String(cell);
-      return onCell({ cell, column, index, row });
-    },
-  }));
-  gridColumns.push({ name: "row", id: "row", hidden: true, sort: false });
-  return new Grid({
-    columns: gridColumns,
-    data,
-    autoWidth: false,
-    sort: true,
-    className: { container: className, table: `${className}-table`, search: `${className}-search` },
-  }).render(host);
-}
+const LEADERBOARD_LAYOUT_KEY = "benchmark-explorer:leaderboard-layout:v1";
+
 /** Optional leaderboard columns hidden until a reader enables them in Columns. */
 export const DEFAULT_HIDDEN_IDS = [
   "dateAdded",
@@ -125,20 +85,10 @@ export const DEFAULT_HIDDEN_IDS = [
 /** Create leaderboard columns, layout controls and table renderer. */
 export function createLeaderboard(
   state: ExplorerState,
-  {
-    mean,
-    percentText,
-    readPreference,
-    writePreference,
-    LEADERBOARD_LAYOUT_KEY,
-    openModelDetails,
-    openHarnessDetails,
-    openCellDetails,
-    ensureLeaderboardTable,
-    getLeaderboardTableObserver,
-  }: LeaderboardActions,
+  { mean, openModelDetails, openHarnessDetails, openCellDetails }: LeaderboardActions,
 ) {
   let resultsGrid: Grid | undefined;
+  let tableControls: ReturnType<typeof installTableControls> | undefined;
   /** Mean rate per benchmark task, so a table-level rate shows its real spread. */
   function perTaskRates(samples: TrialSample[] = [], pick: (sample: TrialSample) => number) {
     const byTask = new Map<string, number[]>();
@@ -689,7 +639,7 @@ export function createLeaderboard(
       }
     }
     // Layout reconciliation is intentional; it must not schedule another full-table pass.
-    getLeaderboardTableObserver()?.takeRecords();
+    tableControls?.drainObserver();
   }
 
   function moveLeaderboardColumn(sourceId: string, targetId: string, after = false) {
@@ -840,11 +790,7 @@ export function createLeaderboard(
     const host = requiredHtml("#results-grid");
     resultsGrid?.destroy();
     host.replaceChildren();
-    state.rows = rows.toSorted(
-      (left, right) =>
-        Number(right.fullBenchmark) - Number(left.fullBenchmark) ||
-        (right.score ?? 0) - (left.score ?? 0),
-    );
+    state.rows = rankConfigurations(rows);
     const tableColumns = leaderboardColumns();
     resultsGrid = renderDataTable(host, state.rows, tableColumns, {
       onCell: ({ cell, column, index, row }) =>
@@ -861,7 +807,7 @@ export function createLeaderboard(
           cell == null ? "—" : String(cell),
         ),
     });
-    ensureLeaderboardTable();
+    tableControls?.ensureLeaderboardTable();
   }
 
   /** Truncated cells keep their full value available on hover. */
@@ -874,18 +820,38 @@ export function createLeaderboard(
     }
   }
 
-  return {
-    COLUMN_BY_ID,
-    DEFAULT_COLUMN_IDS,
-    DEFAULT_COLUMN_LAYOUT,
-    REQUIRED_COLUMN_IDS,
-    saveColumnLayout,
-    clearColumnDropIndicators,
-    showColumnDropIndicator,
-    moveLeaderboardColumn,
-    applyLeaderboardColumnLayout,
-    renderColumnSettings,
-    renderResultsTable,
-    addOverflowTitles,
-  };
+  function installControls(
+    actions: Pick<
+      Parameters<typeof installTableControls>[1],
+      | "selectedValues"
+      | "render"
+      | "placeFilterPopover"
+      | "repositionFilterPopover"
+      | "openFilterCategory"
+    >,
+  ) {
+    requiredHtml("#reset-columns").addEventListener("click", () => {
+      state.columnLayout = normalizeColumnLayout(
+        DEFAULT_COLUMN_IDS,
+        DEFAULT_COLUMN_LAYOUT,
+        REQUIRED_COLUMN_IDS,
+      );
+      saveColumnLayout();
+      renderColumnSettings();
+      applyLeaderboardColumnLayout();
+    });
+    renderColumnSettings();
+    tableControls = installTableControls(state, {
+      ...actions,
+      COLUMN_BY_ID,
+      clearColumnDropIndicators,
+      showColumnDropIndicator,
+      moveLeaderboardColumn,
+      applyLeaderboardColumnLayout,
+      addOverflowTitles,
+    });
+    return tableControls;
+  }
+
+  return { COLUMN_BY_ID, installControls, renderResultsTable };
 }
