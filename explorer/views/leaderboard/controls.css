@@ -1,23 +1,30 @@
-/* ------------------------------------------------------- leaderboard table */
+/* ------------------------------------------------------------ section header */
 
-.table-guide {
-  max-width: 48rem;
-  margin: 0 var(--page-pad) 10px;
+.results-section {
+  padding: 0;
+}
+.results-subhead {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 16px;
+  padding: 12px 0;
+  padding-inline: var(--page-pad);
   color: var(--muted);
   font-size: var(--text-body);
 }
-.matrix-guide {
-  margin: 0 0 var(--gap-head);
+.results-subhead h2 {
+  margin: 0 0 2px;
+  color: var(--text);
+  font-size: var(--text-heading);
 }
-.table-guide summary {
-  width: max-content;
-  color: var(--blue);
-  cursor: pointer;
+.results-subhead p {
+  margin: 0;
 }
-.table-guide p {
-  margin: 6px 0 0;
-  line-height: 1.5;
+.results-subhead a {
+  white-space: nowrap;
 }
+
 .results-controls {
   position: relative;
   display: flex;

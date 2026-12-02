@@ -1,0 +1,40 @@
+      <section
+        id="selection-panel"
+        class="panel selection-panel"
+        aria-label="Selected comparison"
+        hidden
+      >
+        <div class="panel-heading selection-bar">
+          <p id="selection-context"></p>
+          <button id="clear-selection" type="button">Clear selection</button>
+        </div>
+        <div class="selection-body">
+          <section
+            class="selection-block selection-block-families"
+            aria-labelledby="task-family-title"
+          >
+            <div class="panel-heading">
+              <h3 id="task-family-title">Task families</h3>
+              <p id="task-family-context"></p>
+            </div>
+            <div
+              id="task-families"
+              class="tool-usage-shell"
+              role="region"
+              aria-label="Task-family score for selected configurations"
+            ></div>
+          </section>
+          <section class="selection-block selection-block-tools" aria-labelledby="tool-usage-title">
+            <div class="panel-heading">
+              <h3 id="tool-usage-title">Tool usage</h3>
+              <p id="tool-usage-context"></p>
+            </div>
+            <div
+              id="tool-usage"
+              class="tool-usage-shell"
+              role="region"
+              aria-label="Tool usage for selected configurations"
+            ></div>
+          </section>
+        </div>
+      </section>

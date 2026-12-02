@@ -45,7 +45,7 @@ import { createSummaryLeaderboards } from "./modules/summary-leaderboards.mts";
 import { baselineHarnessScores } from "./modules/scoring.mts";
 
 const BASELINE_HARNESS = "baseline-agent";
-/** Comparison series colours, resolved per theme by styles/comparison.css. */
+/** Comparison series colours, resolved per theme by styles/base.css. */
 const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
 const FILTER_LABELS = {
   model: "Model",

@@ -12,6 +12,8 @@
     "explorer/.space/**",
     "explorer/index.html",
     "explorer/styles/**",
+    "explorer/views/**/*.html",
+    "explorer/views/**/*.css",
     "pnpm-lock.yaml",
     "**/__fixtures__/**",
     "**/fixtures/**",
