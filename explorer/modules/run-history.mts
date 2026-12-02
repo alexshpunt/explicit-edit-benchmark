@@ -37,7 +37,8 @@ const comparedFields = [
   ["harnessKind", "harness kind"],
 ] as const;
 
-import { isFiniteNumber, modelRouteIdentity, modelRouteLabel } from "../core.mts";
+import { isFiniteNumber } from "./primitives.mts";
+import { modelRouteIdentity, modelRouteLabel } from "./identity.mts";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   month: "short",

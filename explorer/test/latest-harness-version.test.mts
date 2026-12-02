@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import { resolveHarnessVersion } from "../core.mts";
+import { resolveHarnessVersion } from "../modules/identity.mts";
 
 const configurations = [
   { harnessFamily: "pi-agent-ide", harnessVersion: "0.5.0" },

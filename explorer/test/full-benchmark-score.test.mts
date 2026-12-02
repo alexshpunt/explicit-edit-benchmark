@@ -1,13 +1,9 @@
 import { configuration, present, runConfiguration } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import {
-  aggregateGroupScore,
-  fullBenchmarkRun,
-  markFullBenchmarkRows,
-  aggregateLeaderboard,
-  setViewsData,
-} from "../core.mts";
+import { aggregateGroupScore, fullBenchmarkRun } from "../modules/scoring.mts";
+import { markFullBenchmarkRows } from "../modules/run-configurations.mts";
+import { aggregateLeaderboard } from "../modules/published-leaderboard.mts";
 
 void test("one-task runs are not full even when their declared task set has one task", () => {
   const partial = runConfiguration("short", {
@@ -39,7 +35,7 @@ void test("one-task runs are not full even when their declared task set has one 
 });
 
 void test("published partial configurations stay visible, without a leaderboard summary score", () => {
-  setViewsData({
+  const [row] = aggregateLeaderboard({
     schemaVersion: 1,
     leaderboard: [
       configuration({
@@ -53,7 +49,6 @@ void test("published partial configurations stay visible, without a leaderboard 
     fullRunKeys: [],
     taskFamilies: {},
   });
-  const [row] = aggregateLeaderboard(null, null, null, null);
   assert.ok(row);
   assert.equal(row.score, 0.004);
   assert.equal(row.fullBenchmark, false);

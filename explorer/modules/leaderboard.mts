@@ -65,13 +65,8 @@ interface LayoutChanges {
   visibilityId?: string | null;
 }
 
-import {
-  canonicalModelFamily,
-  modelRouteIdentity,
-  modelRouteLabel,
-  moveColumn,
-  normalizeColumnLayout,
-} from "../core.mts";
+import { canonicalModelFamily, modelRouteIdentity, modelRouteLabel } from "./identity.mts";
+import { moveColumn, normalizeColumnLayout } from "./preferences.mts";
 import { Grid, h } from "../vendor/gridjs-6.2.0.mjs";
 
 /** Render the shared Explorer data-table shell with caller-defined rows and columns. */

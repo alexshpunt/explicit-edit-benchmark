@@ -5,11 +5,20 @@ import test from "node:test";
 void test("browser loads one run detail package only through the opened-run path", async () => {
   const app = await readFile(new URL("../dist/app.mjs", import.meta.url), "utf8");
   const details = await readFile(new URL("../dist/modules/details.mjs", import.meta.url), "utf8");
-  assert.match(app, /fetch\("\.\/snapshot-manifest\.json"/);
-  assert.match(app, /async function loadRunEvidence\(runId\)/);
-  assert.match(app, /state\.index\?\.explorerDetails\?\.\[runId\]/);
-  assert.match(app, /resolve\/\$\{state\.revision\}\/\$\{file\.path\}/);
-  assert.match(app, /verifyPublishedBytes\(bytes, file\.sha256\)/);
+  const snapshot = await readFile(
+    new URL("../dist/modules/load-snapshot.mjs", import.meta.url),
+    "utf8",
+  );
+  const evidence = await readFile(
+    new URL("../dist/modules/load-run-evidence.mjs", import.meta.url),
+    "utf8",
+  );
+  assert.match(app, /createRunEvidenceLoader\(state\)/);
+  assert.match(snapshot, /fetch\("\.\/snapshot-manifest\.json"/);
+  assert.match(evidence, /async function loadRunEvidence\(runId\)/);
+  assert.match(evidence, /state\.index\?\.explorerDetails\?\.\[runId\]/);
+  assert.match(evidence, /pinnedDatasetRoot\(DATASET_PAGE, state\.revision\) \+ file\.path/);
+  assert.match(evidence, /verifyPublishedBytes\(bytes, file\.sha256\)/);
   assert.match(details, /async function openRunDetails\(runId\)/);
   assert.match(details, /await loadRunEvidence\(runId\)/);
 });
@@ -43,7 +52,8 @@ void test("static artifact contains the complete browser module and asset graph,
       modules.add(dependency.href);
     }
   }
-  assert.ok(modules.has(new URL("core.mjs", root).href));
+  for (const module of ["dataset", "load-snapshot", "load-run-evidence", "scoring"])
+    assert.ok(modules.has(new URL(`modules/${module}.mjs`, root).href));
   assert.ok(modules.has(new URL("vendor/gridjs-6.2.0.mjs", root).href));
   assert.match(await readFile(new URL("README.md", root), "utf8"), /^sdk: static$/mu);
   const files = await readdir(root, { recursive: true });

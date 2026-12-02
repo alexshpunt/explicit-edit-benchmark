@@ -1,7 +1,10 @@
 import type { Round, Snapshot, SnapshotManifest, Trial } from "../../types.mts";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { aggregateRunConfigurations, markFullBenchmarkRows } from "../../core.mts";
+import {
+  aggregateRunConfigurations,
+  markFullBenchmarkRows,
+} from "../../modules/run-configurations.mts";
 
 export type RunCase = readonly [
   runId: string,

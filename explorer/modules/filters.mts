@@ -39,7 +39,9 @@ interface FilterActions {
   formatNumber: (value: number, decimals: number) => string;
 }
 
-import { canonicalModelFamily, modelReasoning, popoverPosition, taskFamily } from "../core.mts";
+import { canonicalModelFamily, modelReasoning } from "./identity.mts";
+import { popoverPosition } from "./dom.mts";
+import { taskFamily } from "./observation-filters.mts";
 
 /** Create filter menus, ranges and leaderboard header controls. */
 export function createFilters(

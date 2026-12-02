@@ -17,11 +17,10 @@ interface HarnessRating<T> {
 import {
   modelIdentity,
   modelLabel,
-  median,
   modelRouteIdentity,
-  isFiniteNumber,
   resolveHarnessVersion,
-} from "../core.mts";
+} from "./identity.mts";
+import { median, isFiniteNumber } from "./primitives.mts";
 
 /** Median full-run score, with one vote per run and model-provider-reasoning route. */
 export function combinationScore(
@@ -124,4 +123,105 @@ export function baselineHarnessScores<T extends ScoredRow>(
       });
     }
   return { baselineHarness, baselineMean, models, baselines, harnesses };
+}
+
+/** Score points delivered for one dollar of observed average model cost. */
+export function qualityPerDollar(
+  scorePoints: number | null | undefined,
+  averageCost: number | null | undefined,
+) {
+  return isFiniteNumber(scorePoints) && isFiniteNumber(averageCost) && averageCost > 0
+    ? scorePoints / averageCost
+    : null;
+}
+
+/** True only when a configuration covers the full published benchmark. */
+export function fullBenchmarkRun(
+  row: Partial<Pick<Configuration, "fullBenchmark" | "complete" | "coverage">>,
+) {
+  return (
+    row.fullBenchmark === true ||
+    (row.fullBenchmark == null && row.complete === true && row.coverage === 1)
+  );
+}
+
+/**
+ * Score for the configurations that share one identity: a model, an agent, a
+ * harness, or a reasoning mode.
+ *
+ * Only configurations that cover the full published benchmark contribute to
+ * this score. Partial runs stay visible in individual configuration details.
+ */
+export function aggregateGroupScore(
+  rows: readonly (Pick<Configuration, "observations"> &
+    Partial<
+      Pick<
+        Configuration,
+        | "fullBenchmark"
+        | "firstExactRate"
+        | "finalExactRate"
+        | "qualityScore"
+        | "coverage"
+        | "score"
+        | "taskCount"
+        | "benchmarkTaskCount"
+      >
+    >)[],
+) {
+  rows = rows.filter((row) => row.fullBenchmark !== false);
+  if (!rows.length) {
+    return {
+      firstExactRate: null,
+      finalExactRate: null,
+      qualityScore: null,
+      coverage: null,
+      score: null,
+      taskCount: 0,
+      benchmarkTaskCount: 0,
+      observations: 0,
+    };
+  }
+  const observations = rows.reduce((sum, row) => sum + row.observations, 0);
+  const weighted = (
+    field: "firstExactRate" | "finalExactRate" | "qualityScore" | "coverage" | "score",
+  ) =>
+    observations
+      ? rows.reduce((sum, row) => sum + (row[field] ?? 0) * row.observations, 0) / observations
+      : null;
+  return {
+    firstExactRate: weighted("firstExactRate"),
+    finalExactRate: weighted("finalExactRate"),
+    qualityScore: weighted("qualityScore"),
+    coverage: weighted("coverage"),
+    score: weighted("score"),
+    taskCount: Math.max(...rows.map((row) => row.taskCount ?? 0)),
+    benchmarkTaskCount: Math.max(...rows.map((row) => row.benchmarkTaskCount ?? 0)),
+    observations,
+  };
+}
+
+/** Score exact results against the task coverage of the selected benchmark scope. */
+export function scoreExactRates(
+  firstExactRate: number,
+  finalExactRate: number,
+  coverage: number,
+): { qualityScore: number; score: number };
+export function scoreExactRates(
+  firstExactRate: number | null,
+  finalExactRate: number | null,
+  coverage: number | null,
+): { qualityScore: number | null; score: number | null };
+export function scoreExactRates(
+  firstExactRate: number | null,
+  finalExactRate: number | null,
+  coverage: number | null,
+) {
+  const qualityScore =
+    firstExactRate == null || finalExactRate == null
+      ? null
+      : 0.75 * firstExactRate + 0.25 * finalExactRate;
+  return {
+    qualityScore,
+    score: qualityScore == null || coverage == null ? null : qualityScore * coverage,
+  };
 }

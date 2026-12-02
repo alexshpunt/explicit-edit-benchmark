@@ -4,7 +4,9 @@ import type { RunEvidence, Trial } from "../../types.mts";
 import type { RunCase } from "../e2e/snapshot-fixture.mts";
 import { createHash } from "node:crypto";
 import { gzipSync } from "node:zlib";
-import { aggregateRunConfigurations, compactToolCalls, taskFamily } from "../../core.mts";
+import { aggregateRunConfigurations } from "../../modules/run-configurations.mts";
+import { compactToolCalls } from "../../modules/tool-evidence.mts";
+import { taskFamily } from "../../modules/observation-filters.mts";
 import { snapshotFixture } from "../e2e/snapshot-fixture.mts";
 
 export const exampleRun = "atlas-studio-repeat";

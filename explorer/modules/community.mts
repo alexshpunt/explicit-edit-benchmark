@@ -25,7 +25,8 @@ interface CommunityPerson {
   runIds: Set<string>;
 }
 
-import { isFiniteNumber, median, modelRouteIdentity } from "../core.mts";
+import { isFiniteNumber, median } from "./primitives.mts";
+import { modelRouteIdentity } from "./identity.mts";
 
 /** Robust summary of positive, fully measured totals; percentiles use linear interpolation. */
 export function typicalRange(values: readonly unknown[]) {

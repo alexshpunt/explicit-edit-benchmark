@@ -85,7 +85,7 @@ node scripts/browser-in-container.mts npm run test:visual -- --grep 'all three l
 
 ## Project structure
 
-- `app.mts` is the browser entry point; `core.mts` contains shared data handling.
+- `app.mts` is the browser entry point; the data modules in `modules/` load and select published evidence. `modules/scoring.mts` owns score calculations.
 - `modules/` contains interactive views and scoring logic. `modules/scoring.mts` owns derived ratings.
 - `styles/` contains the styles loaded by `index.html`.
 - `scripts/build-snapshot.mts` builds the revision-pinned snapshot.
