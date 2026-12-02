@@ -1,4 +1,4 @@
-import type { AcceptedRun, Configuration, OpenRun, RunConfiguration } from "../types.mts";
+import type { AcceptedRun, Configuration, OpenRun, RunConfiguration } from "../../types.mts";
 
 type SeriesRow = Pick<
   Configuration,
@@ -37,8 +37,8 @@ const comparedFields = [
   ["harnessKind", "harness kind"],
 ] as const;
 
-import { isFiniteNumber } from "./primitives.mts";
-import { modelRouteIdentity, modelRouteLabel } from "./identity.mts";
+import { isFiniteNumber } from "../../modules/primitives.mts";
+import { modelRouteIdentity, modelRouteLabel } from "../../modules/identity.mts";
 
 const dateFormat = new Intl.DateTimeFormat("en", {
   month: "short",

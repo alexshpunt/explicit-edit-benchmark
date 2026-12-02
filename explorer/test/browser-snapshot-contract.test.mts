@@ -4,7 +4,10 @@ import test from "node:test";
 
 void test("browser loads one run detail package only through the opened-run path", async () => {
   const app = await readFile(new URL("../dist/app.mjs", import.meta.url), "utf8");
-  const details = await readFile(new URL("../dist/modules/details.mjs", import.meta.url), "utf8");
+  const details = await readFile(
+    new URL("../dist/views/details/details.mjs", import.meta.url),
+    "utf8",
+  );
   const snapshot = await readFile(
     new URL("../dist/modules/load-snapshot.mjs", import.meta.url),
     "utf8",
@@ -55,6 +58,19 @@ void test("static artifact contains the complete browser module and asset graph,
   }
   for (const module of ["dataset", "load-snapshot", "load-run-evidence", "scoring"])
     assert.ok(modules.has(new URL(`modules/${module}.mjs`, root).href));
+  for (const view of [
+    "community",
+    "comparison",
+    "details",
+    "latest-additions",
+    "leaderboard",
+    "matrix",
+    "pareto",
+    "run-history",
+    "summary-leaderboards",
+  ]) {
+    assert.ok(modules.has(new URL(`views/${view}/${view}.mjs`, root).href));
+  }
   assert.ok(modules.has(new URL("vendor/gridjs-6.2.0.mjs", root).href));
   assert.match(await readFile(new URL("README.md", root), "utf8"), /^sdk: static$/mu);
   const files = await readdir(root, { recursive: true });

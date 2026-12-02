@@ -6,7 +6,7 @@ import type {
   RunConfiguration,
   Snapshot,
 } from "../../types.mts";
-import type { createMatrix } from "../../modules/matrix.mts";
+import type { createMatrix } from "../../views/matrix/matrix.mts";
 
 export function present<T>(value: T | null | undefined): T {
   assert.ok(value != null, "Expected fixture evidence to be present");

@@ -1,7 +1,7 @@
 import { present } from "./support/explorer-fixtures.mts";
 import test from "node:test";
 import assert from "node:assert/strict";
-import { configurationHistory, publicationDateText } from "../modules/run-history.mts";
+import { configurationHistory, publicationDateText } from "../views/run-history/run-history.mts";
 
 const row = (
   runId: string,

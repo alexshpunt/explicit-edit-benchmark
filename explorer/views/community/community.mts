@@ -1,5 +1,11 @@
-import type { Configuration, Contributor, DatasetIndex, MetricName, OpenRun } from "../types.mts";
-import { requiredElement, requiredHtml } from "./dom.mts";
+import type {
+  Configuration,
+  Contributor,
+  DatasetIndex,
+  MetricName,
+  OpenRun,
+} from "../../types.mts";
+import { requiredElement, requiredHtml } from "../../modules/dom.mts";
 type CommunityRun = Pick<
   Configuration,
   | "modelFamily"
@@ -25,8 +31,8 @@ interface CommunityPerson {
   runIds: Set<string>;
 }
 
-import { isFiniteNumber, median } from "./primitives.mts";
-import { modelRouteIdentity } from "./identity.mts";
+import { isFiniteNumber, median } from "../../modules/primitives.mts";
+import { modelRouteIdentity } from "../../modules/identity.mts";
 
 /** Robust summary of positive, fully measured totals; percentiles use linear interpolation. */
 export function typicalRange(values: readonly unknown[]) {

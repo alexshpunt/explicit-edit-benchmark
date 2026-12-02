@@ -102,3 +102,8 @@ export function exactIdentity(profile: Profile, run: DatasetRun) {
     thinking: profile.thinking ?? null,
   };
 }
+
+/** Compact version marker, e.g. "codex-cli 0.153.4" becomes "0.153.4". */
+export function compactVersion(version: string | null | undefined) {
+  return version?.match(/[\d][\w.-]*$/u)?.[0] ?? version ?? "unknown";
+}

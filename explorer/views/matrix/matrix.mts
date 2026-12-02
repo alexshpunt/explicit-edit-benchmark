@@ -9,9 +9,10 @@ import type {
   RunConfiguration,
   SelectedValues,
   SyncUrl,
-} from "../types.mts";
-import { requiredElement, requiredHtml } from "./dom.mts";
-import { isFiniteNumber } from "./primitives.mts";
+} from "../../types.mts";
+import { requiredElement, requiredHtml } from "../../modules/dom.mts";
+import { isFiniteNumber } from "../../modules/primitives.mts";
+import { isMatrixMetric, MATRIX_METRIC_KEY, writePreference } from "../../modules/preferences.mts";
 
 interface MatrixActions {
   mean: Mean;
@@ -60,21 +61,21 @@ const cellFields = [
 ] as const;
 
 import { installMatrixScrollbar } from "./matrix-scrollbar.mts";
-import { combinationScore, groupedScore } from "./scoring.mts";
-import { aggregateGroupScore, qualityPerDollar } from "./scoring.mts";
+import { combinationScore, groupedScore } from "../../modules/scoring.mts";
+import { aggregateGroupScore, qualityPerDollar } from "../../modules/scoring.mts";
 import {
   compareHarnessVersions,
   modelRouteIdentity,
   modelRouteLabelFromIdentity,
-} from "./identity.mts";
+} from "../../modules/identity.mts";
 import {
   matrixHarnessGroup,
   matrixHarnessRunCounts,
   providerMedian,
   relativeQualityPosition,
-} from "./matrix-data.mts";
-import { median } from "./primitives.mts";
-import { observedMetricAverage } from "./observed-metrics.mts";
+} from "../../modules/matrix-data.mts";
+import { median } from "../../modules/primitives.mts";
+import { observedMetricAverage } from "../../modules/observed-metrics.mts";
 
 /**
  * Score scale stops, worst first. Worst reads red, best reads green with an
@@ -1004,10 +1005,78 @@ export function createMatrix(
     ramp.title = `${metric.label}: lower visible values are ${lowMeaning}, higher values are ${highMeaning}`;
   }
 
+  function renderCells(cells: MatrixCell[]) {
+    requiredElement("#matrix-baseline-only", HTMLInputElement).checked = state.matrixBaselineOnly;
+
+    for (const cell of cells) state.matrixCellCache.set(cell.key, cell);
+    const visible = groupedMatrixCells(cells);
+    const modelRoutes = new Set(
+      visible.map((cell) =>
+        state.matrixGroups.has("model") ? cell.model.split("\t")[0] : cell.model,
+      ),
+    ).size;
+    const harnessColumns = new Set(
+      visible.filter((cell) => !cell.overall).map((cell) => cell.columnKey),
+    ).size;
+    requiredHtml("#summary-context").textContent =
+      `${modelRoutes} ${state.matrixGroups.has("model") ? "model families" : "model routes"} · ${harnessColumns} harness columns`;
+    for (const cell of visible) state.matrixCellCache.set(cell.key, cell);
+    renderMatrix(visible);
+  }
+
+  function groupOptions() {
+    const grouping = document.createElement("div");
+    grouping.className = "matrix-group-options";
+    for (const [value, label] of [
+      ["model", "Group models by family"],
+      ["harness", "Group rare harnesses"],
+      ["extension", "Group pi-extensions"],
+    ] as const) {
+      const option = document.createElement("label");
+      const check = document.createElement("input");
+      check.type = "checkbox";
+      check.checked = state.matrixGroups.has(value);
+      check.addEventListener("change", () => {
+        if (check.checked) state.matrixGroups.add(value);
+        else state.matrixGroups.delete(value);
+        renderMatrixState(
+          matrixCells(state.configurations, state.compactConfigurations, state.expandedHarnesses),
+        );
+        syncUrl(true);
+      });
+      option.append(check, document.createTextNode(label));
+      grouping.append(option);
+    }
+    return grouping;
+  }
+
+  function installControls() {
+    const matrixBaselineToggle = requiredElement("#matrix-baseline-only", HTMLInputElement);
+    matrixBaselineToggle.addEventListener("change", () => {
+      state.matrixBaselineOnly = matrixBaselineToggle.checked;
+      renderMatrixState(
+        matrixCells(state.configurations, state.compactConfigurations, state.expandedHarnesses),
+      );
+      syncUrl();
+    });
+
+    const matrixMetricSelect = requiredElement("#matrix-metric", HTMLSelectElement);
+    matrixMetricSelect.addEventListener("change", () => {
+      state.matrixMetric = isMatrixMetric(matrixMetricSelect.value)
+        ? matrixMetricSelect.value
+        : "score";
+      writePreference(MATRIX_METRIC_KEY, state.matrixMetric);
+      render();
+      syncUrl();
+    });
+  }
+
   return {
     matrixCells,
     groupedMatrixCells,
-    renderMatrix,
+    groupOptions,
+    installControls,
+    renderCells,
     rowsForCell,
     cellKeyFromRow,
     toggleSelection,

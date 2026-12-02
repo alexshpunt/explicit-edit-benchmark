@@ -1,7 +1,6 @@
-import type { Configuration } from "../types.mts";
-import type { TableColumn } from "./leaderboard.mts";
-import type { Grid } from "../vendor/gridjs-6.2.0.mjs";
-import { requiredHtml } from "./dom.mts";
+import type { Configuration } from "../../types.mts";
+import type { Grid } from "../../vendor/gridjs-6.2.0.mjs";
+import { requiredHtml } from "../../modules/dom.mts";
 
 type ScoreInput = Parameters<typeof scoredCombinations>[0][number];
 type Rankings = ReturnType<typeof summaryLeaderboards<Configuration>>;
@@ -12,10 +11,10 @@ import {
   combinationScore,
   modelScore,
   scoredCombinations,
-} from "./scoring.mts";
+} from "../../modules/scoring.mts";
 
-import { renderDataTable } from "./leaderboard.mts";
-import { h } from "../vendor/gridjs-6.2.0.mjs";
+import { renderDataTable, type TableColumn } from "../../modules/data-table.mts";
+import { h } from "../../vendor/gridjs-6.2.0.mjs";
 
 function group<T, K>(items: readonly T[], key: (item: T) => K) {
   const groups = new Map<K, T[]>();

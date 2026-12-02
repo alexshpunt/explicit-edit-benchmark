@@ -9,6 +9,7 @@
     "*.mts",
     "theme.ts",
     "modules/**/*.mts",
+    "views/**/*.mts",
     "scripts/**/*.mts",
     "test/**/*.mts",
     "vendor/**/*.d.mts"

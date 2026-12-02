@@ -2,7 +2,7 @@ import type { RunConfiguration } from "../types.mts";
 import { matrixActions, matrixState, runConfiguration } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { createMatrix, matrixPartialCoverage } from "../modules/matrix.mts";
+import { createMatrix, matrixPartialCoverage } from "../views/matrix/matrix.mts";
 
 const row = (
   score: number,

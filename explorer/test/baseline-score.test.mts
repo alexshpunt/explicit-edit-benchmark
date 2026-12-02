@@ -21,7 +21,7 @@ const full = (
 });
 
 void test("specification example keeps a fixed M, imputes missing only in totals, and survives display switches", async () => {
-  const { matrixDisplayCells } = await import("../modules/matrix.mts");
+  const { matrixDisplayCells } = await import("../views/matrix/matrix.mts");
   const rows = [
     full("Luna", "p", "baseline-agent", "1", "b1", 0.9),
     full("Kimi", "p", "baseline-agent", "1", "b2", 0.7),

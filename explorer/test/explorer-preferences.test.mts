@@ -10,7 +10,7 @@ import { explorerSearch, parseExplorerControls } from "../modules/url-state.mts"
 import { latestHarnessConfigurations, relativeQualityPosition } from "../modules/matrix-data.mts";
 import { moveColumn, normalizeColumnLayout } from "../modules/preferences.mts";
 import { observedMetricAverage } from "../modules/observed-metrics.mts";
-import { DEFAULT_HIDDEN_IDS } from "../modules/leaderboard.mts";
+import { DEFAULT_HIDDEN_IDS } from "../views/leaderboard/leaderboard.mts";
 
 void test("compact leaderboard defaults keep identities, score and total usage visible", () => {
   const visible = ["#", "score", "model", "agent", "totalCost($)", "totalTokens"];
