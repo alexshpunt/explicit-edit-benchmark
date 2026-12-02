@@ -2,21 +2,14 @@ import { present } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
 
-import {
-  aggregateGroupScore,
-  aggregateRunConfigurations,
-  aggregateToolUsage,
-  compareHarnessVersions,
-  explorerSearch,
-  latestHarnessConfigurations,
-  moveColumn,
-  normalizeColumnLayout,
-  observedMetricAverage,
-  parseExplorerControls,
-  qualityPerDollar,
-  relativeQualityPosition,
-  toolTrialCounts,
-} from "../core.mts";
+import { aggregateGroupScore, qualityPerDollar } from "../modules/scoring.mts";
+import { aggregateRunConfigurations } from "../modules/run-configurations.mts";
+import { aggregateToolUsage, toolTrialCounts } from "../modules/tool-evidence.mts";
+import { compareHarnessVersions } from "../modules/identity.mts";
+import { explorerSearch, parseExplorerControls } from "../modules/url-state.mts";
+import { latestHarnessConfigurations, relativeQualityPosition } from "../modules/matrix-data.mts";
+import { moveColumn, normalizeColumnLayout } from "../modules/preferences.mts";
+import { observedMetricAverage } from "../modules/observed-metrics.mts";
 import { DEFAULT_HIDDEN_IDS } from "../modules/leaderboard.mts";
 
 void test("compact leaderboard defaults keep identities, score and total usage visible", () => {

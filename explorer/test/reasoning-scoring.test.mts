@@ -8,7 +8,7 @@ import {
 } from "./support/explorer-fixtures.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { modelRouteIdentity } from "../core.mts";
+import { modelRouteIdentity } from "../modules/identity.mts";
 import { baselineHarnessScores, scoredCombinations } from "../modules/scoring.mts";
 import { summaryLeaderboards } from "../modules/summary-leaderboards.mts";
 import { createMatrix, matrixDisplayCells } from "../modules/matrix.mts";
@@ -84,7 +84,7 @@ void test("reasoning variants get separate ratings, newest versions, and exact b
 });
 
 void test("matrix compact versions ignore newer partial results independently for each reasoning", async () => {
-  const { latestHarnessConfigurations } = await import("../core.mts");
+  const { latestHarnessConfigurations } = await import("../modules/matrix-data.mts");
   const rows = [
     row("low", "h", 0.6, "low", "1"),
     row("high", "h", 0.9, "high", "2"),
@@ -124,16 +124,18 @@ void test("off, unspecified, and a different provider never borrow a low baselin
 });
 
 void test("task-family detail fallback matches the same provider and reasoning", async () => {
-  const { setViewsData, precomputedFamilyScore } = await import("../core.mts");
+  const { precomputedFamilyScore } = await import("../modules/published-leaderboard.mts");
   const low = row("low", "h", 0.6, "low");
   const high = row("high", "h", 0.9, "high");
   const other = row("low", "h", 1, "other", "1", "q");
-  setViewsData({ schemaVersion: 1, leaderboard: [], taskFamilies: { edit: [high, other, low] } });
-  try {
-    assert.equal(precomputedFamilyScore(low, "edit"), low);
-  } finally {
-    setViewsData({ schemaVersion: 1, leaderboard: [], taskFamilies: {} });
-  }
+  assert.equal(
+    precomputedFamilyScore(
+      { schemaVersion: 1, leaderboard: [], taskFamilies: { edit: [high, other, low] } },
+      low,
+      "edit",
+    ),
+    low,
+  );
 });
 void test("one provider with two reasoning modes forms a collapsed model group with distinct evidence", () => {
   const rows = [

@@ -6,7 +6,7 @@ import {
   modelRouteIdentity,
   modelRouteLabel,
   modelRouteLabelFromIdentity,
-} from "../core.mts";
+} from "../modules/identity.mts";
 
 void test("model routes use provider / model · reasoning without repeating a provider prefix", () => {
   const xiaomi = { modelFamily: "xiaomi/mimo-v2.5", provider: "xiaomi" };

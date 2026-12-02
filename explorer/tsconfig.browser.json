@@ -7,5 +7,5 @@
     "noEmit": false,
     "noEmitOnError": true
   },
-  "include": ["app.mts", "core.mts", "theme.ts", "modules/**/*.mts", "vendor/**/*.d.mts"]
+  "include": ["app.mts", "theme.ts", "modules/**/*.mts", "vendor/**/*.d.mts"]
 }

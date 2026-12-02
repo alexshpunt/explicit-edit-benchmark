@@ -51,17 +51,17 @@ interface DetailsActions {
 }
 
 import { combinationScore, modelRowsScore } from "./scoring.mts";
+import { aggregateGroupScore } from "./scoring.mts";
 import {
-  aggregateGroupScore,
   canonicalModelFamily,
-  describeDistribution,
   modelRouteIdentity,
   modelRouteLabel,
   modelReasoning,
-  precomputedFamilyScore,
-  taskFamily,
-  toolTrialCounts,
-} from "../core.mts";
+} from "./identity.mts";
+import { describeDistribution } from "./primitives.mts";
+import { precomputedFamilyScore } from "./published-leaderboard.mts";
+import { taskFamily } from "./observation-filters.mts";
+import { toolTrialCounts } from "./tool-evidence.mts";
 import { compactVersion } from "./comparison.mts";
 import { publicationDateText, renderConfigurationHistory } from "./run-history.mts";
 
@@ -914,7 +914,7 @@ export function createDetails(
 
   /** Official family score for one configuration, from the shared aggregation. */
   function familyScore(row: Configuration, family: string) {
-    return precomputedFamilyScore(row, family);
+    return precomputedFamilyScore(state.views, row, family);
   }
 
   /** Per-task rates of one family, read from the trial samples already loaded. */

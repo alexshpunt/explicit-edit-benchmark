@@ -8,8 +8,9 @@ import {
 import { baselineHarnessScores } from "../modules/scoring.mts";
 import assert from "node:assert/strict";
 import test from "node:test";
-import { matrixHarnessGroup, median, providerMedian } from "../core.mts";
-import { runBatches } from "../core.mts";
+import { matrixHarnessGroup, providerMedian } from "../modules/matrix-data.mts";
+import { median } from "../modules/primitives.mts";
+import { runBatches } from "../modules/run-history-data.mts";
 
 void test("matrix groups only multiple visible routes or harnesses, including after baseline restriction", async () => {
   const { createMatrix } = await import("../modules/matrix.mts");
@@ -98,7 +99,7 @@ void test("collapsed cells give each provider one vote even with multiple harnes
   assert.equal(providerMedian(cells, "score"), 0.6);
 });
 void test("batched runs with four or five model results stay outside Others", async () => {
-  const { matrixHarnessRunCounts } = await import("../core.mts");
+  const { matrixHarnessRunCounts } = await import("../modules/matrix-data.mts");
   const rows: {
     harnessFamily: string;
     runId: string;
@@ -128,7 +129,7 @@ void test("batched runs with four or five model results stay outside Others", as
   }
 });
 void test("rare harness groups count unique full runs with a strict >3 threshold", async () => {
-  const { matrixHarnessRunCounts } = await import("../core.mts");
+  const { matrixHarnessRunCounts } = await import("../modules/matrix-data.mts");
   const rows = [
     "dsh-code",
     "dsh-standard",

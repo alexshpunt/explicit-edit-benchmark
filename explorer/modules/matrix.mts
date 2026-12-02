@@ -11,7 +11,7 @@ import type {
   SyncUrl,
 } from "../types.mts";
 import { requiredElement, requiredHtml } from "./dom.mts";
-import { isFiniteNumber } from "../core.mts";
+import { isFiniteNumber } from "./primitives.mts";
 
 interface MatrixActions {
   mean: Mean;
@@ -61,19 +61,20 @@ const cellFields = [
 
 import { installMatrixScrollbar } from "./matrix-scrollbar.mts";
 import { combinationScore, groupedScore } from "./scoring.mts";
+import { aggregateGroupScore, qualityPerDollar } from "./scoring.mts";
 import {
-  aggregateGroupScore,
   compareHarnessVersions,
-  matrixHarnessGroup,
-  matrixHarnessRunCounts,
-  median,
   modelRouteIdentity,
   modelRouteLabelFromIdentity,
-  observedMetricAverage,
+} from "./identity.mts";
+import {
+  matrixHarnessGroup,
+  matrixHarnessRunCounts,
   providerMedian,
-  qualityPerDollar,
   relativeQualityPosition,
-} from "../core.mts";
+} from "./matrix-data.mts";
+import { median } from "./primitives.mts";
+import { observedMetricAverage } from "./observed-metrics.mts";
 
 /**
  * Score scale stops, worst first. Worst reads red, best reads green with an

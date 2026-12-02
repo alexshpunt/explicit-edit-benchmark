@@ -17,13 +17,9 @@ import {
   buildSnapshot,
   recentRunHighlights,
 } from "../scripts/build-snapshot.mts";
-import {
-  aggregateLeaderboard,
-  compactToolCalls,
-  expandToolCounts,
-  filterSnapshotRunRows,
-  setViewsData,
-} from "../core.mts";
+import { aggregateLeaderboard } from "../modules/published-leaderboard.mts";
+import { compactToolCalls, expandToolCounts } from "../modules/tool-evidence.mts";
+import { filterSnapshotRunRows } from "../modules/run-configurations.mts";
 
 function requestedUrl(input: Parameters<typeof fetch>[0]) {
   return input instanceof Request ? input.url : input.toString();
@@ -227,10 +223,12 @@ void test("multiple task families recompute leaderboard scores from the selected
     coverage: 1,
     score: 1 / 3,
   });
-  setViewsData({ schemaVersion: 1, leaderboard: [row], taskFamilies: {}, fullRunKeys: [] });
-  const [selected] = aggregateLeaderboard(null, null, null, null, {
-    taskFamily: ["Language edits", "Unicode fixes"],
-  });
+  const [selected] = aggregateLeaderboard(
+    { schemaVersion: 1, leaderboard: [row], taskFamilies: {}, fullRunKeys: [] },
+    {
+      taskFamily: ["Language edits", "Unicode fixes"],
+    },
+  );
   assert.ok(selected);
   assert.equal(selected.firstExactRate, 0.5);
   assert.equal(selected.finalExactRate, 0.5);

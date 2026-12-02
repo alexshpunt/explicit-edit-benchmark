@@ -20,12 +20,10 @@ interface ComparisonActions {
   openToolDetails: (tool: string, rows: Configuration[], narrowed: boolean) => void;
 }
 
-import {
-  aggregateGroupScore,
-  aggregateToolUsage,
-  modelRouteLabelFromIdentity,
-  taskFamily,
-} from "../core.mts";
+import { aggregateGroupScore } from "./scoring.mts";
+import { aggregateToolUsage } from "./tool-evidence.mts";
+import { modelRouteLabelFromIdentity } from "./identity.mts";
+import { taskFamily } from "./observation-filters.mts";
 
 /** Compact version marker, e.g. "codex-cli 0.153.4" becomes "0.153.4". */
 export function compactVersion(version: string | null | undefined) {

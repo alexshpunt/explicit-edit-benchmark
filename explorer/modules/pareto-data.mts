@@ -10,7 +10,8 @@ type InputCell<T extends EvidenceRow> = Pick<
 > & { sourceRows?: T[] | null };
 
 import { combinationScore } from "./scoring.mts";
-import { isFiniteNumber, median, modelReasoning, resolveHarnessVersion } from "../core.mts";
+import { isFiniteNumber, median } from "./primitives.mts";
+import { modelReasoning, resolveHarnessVersion } from "./identity.mts";
 
 const modelOf = (cell: { model: string }) => cell.model.split("\t")[0] ?? "";
 const measured = (row: EvidenceRow, metric: Axis) =>

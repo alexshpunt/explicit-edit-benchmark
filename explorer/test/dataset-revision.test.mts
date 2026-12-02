@@ -6,7 +6,7 @@ import {
   pinnedDatasetRoot,
   validateDatasetSnapshot,
   verifyPublishedBytes,
-} from "../core.mts";
+} from "../modules/dataset.mts";
 
 const commit = "14d240895ff27aadd22efe9b9a4e1f655f9f76ea";
 

@@ -5,16 +5,17 @@ import { resolve } from "node:path";
 import { pathToFileURL } from "node:url";
 import {
   aggregateRunConfigurations,
-  isRecord,
-  compactToolCalls,
+  markFullBenchmarkRows,
+} from "../modules/run-configurations.mts";
+import { isRecord, median } from "../modules/primitives.mts";
+import { compactToolCalls } from "../modules/tool-evidence.mts";
+import {
   datasetRevision,
   pinnedDatasetRoot,
-  markFullBenchmarkRows,
-  median,
-  taskFamily,
   validateDatasetSnapshot,
   verifyPublishedBytes,
-} from "../core.mts";
+} from "../modules/dataset.mts";
+import { taskFamily } from "../modules/observation-filters.mts";
 
 import type {
   AcceptedRun,

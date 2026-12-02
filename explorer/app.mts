@@ -5,34 +5,35 @@ import type {
   ExplorerState,
   Filters,
   MatrixCell,
-  MatrixMetric,
-  RunEvidence,
   Snapshot,
-  SnapshotManifest,
 } from "./types.mts";
 import { requiredElement, requiredHtml } from "./modules/dom.mts";
-import { isRecord } from "./core.mts";
 import type { TableColumn } from "./modules/leaderboard.mts";
 import type { Grid } from "./vendor/gridjs-6.2.0.mjs";
 
 import { renderCommunity, installCommunityCards } from "./modules/community.mts";
+import { aggregateLeaderboard, withAcceptanceDates } from "./modules/published-leaderboard.mts";
+import { filterSnapshotRunRows } from "./modules/run-configurations.mts";
 import {
-  aggregateLeaderboard,
-  filterSnapshotRunRows,
   canonicalModelFamily,
   modelRouteLabel,
   modelReasoning,
-  normalizeColumnLayout,
-  latestHarnessConfigurations,
-  expandToolCounts,
-  explorerSearch,
-  parseExplorerControls,
-  parseExplorerState,
   resolveHarnessVersion,
-  setViewsData,
-  validateDatasetSnapshot,
-  verifyPublishedBytes,
-} from "./core.mts";
+} from "./modules/identity.mts";
+import { normalizeColumnLayout } from "./modules/preferences.mts";
+import { latestHarnessConfigurations } from "./modules/matrix-data.mts";
+import { expandToolCounts } from "./modules/tool-evidence.mts";
+import { explorerSearch, parseExplorerControls, parseExplorerState } from "./modules/url-state.mts";
+import { DATASET_PAGE } from "./modules/dataset.mts";
+import { loadSnapshot } from "./modules/load-snapshot.mts";
+import { createRunEvidenceLoader } from "./modules/load-run-evidence.mts";
+import {
+  MATRIX_METRIC_KEY,
+  isMatrixMetric,
+  readPreference,
+  writePreference,
+} from "./modules/preferences.mts";
+import { mean } from "./modules/primitives.mts";
 import { createFilters } from "./modules/filters.mts";
 import { createLeaderboard, renderDataTable } from "./modules/leaderboard.mts";
 import { h } from "./vendor/gridjs-6.2.0.mjs";
@@ -43,8 +44,6 @@ import { createPareto } from "./modules/pareto.mts";
 import { createSummaryLeaderboards } from "./modules/summary-leaderboards.mts";
 import { baselineHarnessScores } from "./modules/scoring.mts";
 
-/** Public home of the accepted data, and the base for every provenance link. */
-const DATASET_PAGE = "https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark";
 const BASELINE_HARNESS = "baseline-agent";
 /** Comparison series colours, resolved per theme by styles/comparison.css. */
 const COLORS = ["var(--series-1)", "var(--series-2)", "var(--series-3)", "var(--series-4)"];
@@ -57,35 +56,8 @@ const FILTER_LABELS = {
   benchmark: "Benchmark",
   taskFamily: "Task family",
 };
+
 const LEADERBOARD_LAYOUT_KEY = "benchmark-explorer:leaderboard-layout:v1";
-const MATRIX_METRIC_KEY = "benchmark-explorer:matrix-metric:v1";
-const MATRIX_METRIC_IDS: ReadonlySet<unknown> = new Set([
-  "score",
-  "firstExact",
-  "avgCost",
-  "avgTokens",
-  "qualityPerDollar",
-]);
-
-function isMatrixMetric(value: unknown): value is MatrixMetric {
-  return MATRIX_METRIC_IDS.has(value);
-}
-
-function readPreference(key: string): unknown {
-  try {
-    return JSON.parse(localStorage.getItem(key) ?? "null") as unknown;
-  } catch {
-    return null;
-  }
-}
-
-function writePreference(key: string, value: unknown) {
-  try {
-    localStorage.setItem(key, JSON.stringify(value));
-  } catch {
-    // The Explorer still works when storage is disabled or unavailable.
-  }
-}
 
 const initialControls = parseExplorerControls(location.search);
 const initialRoute = parseExplorerState(location.search);
@@ -348,12 +320,6 @@ function syncUrl(push = false) {
   window.parent.postMessage({ queryString: search }, "https://huggingface.co");
 }
 
-function mean(values: readonly (number | null | undefined)[]) {
-  return values.length
-    ? values.reduce<number>((sum, value) => sum + (value ?? 0), 0) / values.length
-    : null;
-}
-
 const {
   matrixCells,
   groupedMatrixCells,
@@ -404,44 +370,7 @@ const {
   getLeaderboardTableObserver: () => getLeaderboardTableObserver(),
 });
 
-const runEvidenceCache = new Map<string, Promise<RunEvidence>>();
-
-/** Load and verify the immutable detail package for one opened run. */
-async function loadRunEvidence(runId: string): Promise<RunEvidence> {
-  const cached = runEvidenceCache.get(runId);
-  if (cached) return cached;
-  const pending = (async () => {
-    const file = state.index?.explorerDetails?.[runId];
-    if (!file || !state.revision) throw Error(`Unknown run ${runId}`);
-    const url = `${DATASET_PAGE}/resolve/${state.revision}/${file.path}`;
-    const response = await fetch(url);
-    if (!response.ok) throw Error(`${file.path}: HTTP ${response.status}`);
-    const bytes = new Uint8Array(await response.arrayBuffer());
-    await verifyPublishedBytes(bytes, file.sha256);
-    const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-    const evidence: unknown = JSON.parse(await new Response(stream).text());
-    if (
-      !isRecord(evidence) ||
-      evidence.schemaVersion !== 1 ||
-      evidence.runId !== runId ||
-      !Array.isArray(evidence.profiles) ||
-      !Array.isArray(evidence.trials) ||
-      !Array.isArray(evidence.rounds) ||
-      !Array.isArray(evidence.toolCalls)
-    ) {
-      throw Error(`Invalid run detail ${runId}`);
-    }
-    // The pinned, checksum-verified file supplies the row schemas.
-    return { ...evidence, runId } as RunEvidence;
-  })();
-  runEvidenceCache.set(runId, pending);
-  try {
-    return await pending;
-  } catch (error) {
-    runEvidenceCache.delete(runId);
-    throw error;
-  }
-}
+const loadRunEvidence = createRunEvidenceLoader(state);
 
 const {
   openConfigurationDetails,
@@ -529,21 +458,11 @@ function renderMatrixState(cells: MatrixCell[]): void {
   renderMatrix(visible);
   renderComparison(cells);
 }
-function withAcceptanceDates(rows: Configuration[], snapshot: Snapshot) {
-  const dates = new Map(snapshot.acceptedRuns.map((run) => [run.runId, run.acceptedAt]));
-  return rows.map((row) => ({
-    ...row,
-    acceptedAt: row.runIds.reduce<string | null>((latest, runId) => {
-      const date = dates.get(runId);
-      return date && (latest === null || Date.parse(date) > Date.parse(latest)) ? date : latest;
-    }, null),
-  }));
-}
 function render(): void {
   const snapshot = state.snapshot;
   if (!snapshot) return;
   const configurationRows = withAcceptanceDates(
-    aggregateLeaderboard(state.index, state.profiles, state.trials, state.rounds, activeFilters()),
+    aggregateLeaderboard(snapshot.views, activeFilters()),
     snapshot,
   );
   const runRows = filterSnapshotRunRows(snapshot, activeFilters());
@@ -553,7 +472,7 @@ function render(): void {
     runRows,
     snapshot.index.runs.map((run) => run.runId),
   );
-  state.allRows = aggregateLeaderboard(state.index, state.profiles, state.trials, state.rounds, {});
+  state.allRows = aggregateLeaderboard(snapshot.views);
   state.configurations = configurationRows.toSorted(
     (left, right) =>
       Number(right.fullBenchmark) - Number(left.fullBenchmark) ||
@@ -737,8 +656,6 @@ function renderAllAdditions() {
   });
 }
 
-const SNAPSHOT_CACHE = "benchmark-explorer:snapshots:v1";
-const SNAPSHOT_MANIFEST_KEY = "benchmark-explorer:snapshot-manifest:v1";
 let initialViewRestored = false;
 
 installCommunityCards();
@@ -751,44 +668,7 @@ requiredHtml("#close-additions").addEventListener("click", () =>
   requiredElement("#additions-dialog", HTMLDialogElement).close(),
 );
 
-function validSnapshotManifest(manifest: unknown): manifest is SnapshotManifest {
-  return (
-    isRecord(manifest) &&
-    manifest.schemaVersion === 1 &&
-    typeof manifest.revision === "string" &&
-    typeof manifest.file === "string" &&
-    typeof manifest.sha256 === "string" &&
-    /^[a-f0-9]{40}$/.test(manifest.revision) &&
-    /^snapshots\/snapshot\.[a-f0-9]{64}\.json\.gz$/.test(manifest.file) &&
-    manifest.file === `snapshots/snapshot.${manifest.sha256}.json.gz`
-  );
-}
-
-async function parseSnapshot(manifest: SnapshotManifest, bytes: ArrayBuffer): Promise<Snapshot> {
-  await verifyPublishedBytes(bytes, manifest.sha256);
-  const stream = new Blob([bytes]).stream().pipeThrough(new DecompressionStream("gzip"));
-  const value: unknown = JSON.parse(await new Response(stream).text());
-  if (
-    !isRecord(value) ||
-    value.schemaVersion !== 1 ||
-    value.revision !== manifest.revision ||
-    !isRecord(value.runRows) ||
-    !Array.isArray(value.runRows.all) ||
-    !Array.isArray(value.acceptedRuns) ||
-    !Array.isArray(value.recentRuns) ||
-    !Array.isArray(value.trials) ||
-    value.trials.length !== manifest.trials ||
-    !Array.isArray(value.toolCounts)
-  )
-    throw Error("Snapshot contents do not match the manifest");
-  // The manifest checksum binds the complete published row schemas.
-  const snapshot = { ...value, schemaVersion: 1, revision: manifest.revision } as Snapshot;
-  validateDatasetSnapshot(snapshot.index, snapshot.views);
-  return snapshot;
-}
-
 function installSnapshot(snapshot: Snapshot, freshness: string) {
-  setViewsData(snapshot.views);
   state.snapshot = snapshot;
   state.index = snapshot.index;
   state.views = snapshot.views;
@@ -822,44 +702,6 @@ function installSnapshot(snapshot: Snapshot, freshness: string) {
     syncUrl();
     if (location.hash === "#matrix-title") requiredHtml("#matrix-title").scrollIntoView();
   }
-}
-
-async function cachedSnapshot() {
-  if (!("caches" in globalThis)) return null;
-  const manifest = readPreference(SNAPSHOT_MANIFEST_KEY);
-  if (!validSnapshotManifest(manifest)) return null;
-  const response = await (await caches.open(SNAPSHOT_CACHE)).match(`./${manifest.file}`);
-  if (!response) return null;
-  return { manifest, snapshot: await parseSnapshot(manifest, await response.arrayBuffer()) };
-}
-
-async function load() {
-  if (typeof DecompressionStream === "undefined")
-    throw new Error("This browser does not support gzip streams. Use a current browser.");
-  setLoader("Loading benchmark results…", 5, "Checking the saved snapshot");
-  const saved = await cachedSnapshot().catch(() => null);
-  if (saved) installSnapshot(saved.snapshot, "Saved snapshot; checking freshness");
-
-  const manifestResponse = await fetch("./snapshot-manifest.json", { cache: "no-store" });
-  if (!manifestResponse.ok) throw Error(`Snapshot manifest: HTTP ${manifestResponse.status}`);
-  const manifest: unknown = await manifestResponse.json();
-  if (!validSnapshotManifest(manifest)) throw Error("Unsupported snapshot manifest");
-  if (saved?.manifest.sha256 === manifest.sha256) {
-    setStatus("ready", `Published snapshot · Dataset ${manifest.revision.slice(0, 8)}`);
-    return;
-  }
-
-  setLoader("Loading benchmark results…", 35, "Downloading the current snapshot");
-  const response = await fetch(`./${manifest.file}`);
-  if (!response.ok) throw Error(`Snapshot: HTTP ${response.status}`);
-  const bytes = await response.arrayBuffer();
-  const snapshot = await parseSnapshot(manifest, bytes);
-  if ("caches" in globalThis) {
-    const cache = await caches.open(SNAPSHOT_CACHE);
-    await cache.put(`./${manifest.file}`, new Response(bytes));
-    writePreference(SNAPSHOT_MANIFEST_KEY, manifest);
-  }
-  installSnapshot(snapshot, "Published snapshot");
 }
 
 document.querySelectorAll("dialog").forEach(closeOnOutsideClick);
@@ -993,7 +835,9 @@ requiredHtml("#reset-columns").addEventListener("click", () => {
 
 renderColumnSettings();
 
-void load().catch((error: unknown) => {
+void loadSnapshot(installSnapshot, setLoader, (revision) =>
+  setStatus("ready", `Published snapshot · Dataset ${revision.slice(0, 8)}`),
+).catch((error: unknown) => {
   console.error(error);
   hideLoader();
   setStatus(
