@@ -39,6 +39,10 @@ jobs:
           branch=automation/community-readme
           title="docs: refresh benchmark counts and community tables"
           open_prs=$(gh pr list --head "$branch" --state open --json number --jq length)
+          # Auto-merge leaves the branch behind; drop it once nothing is open on it.
+          if [[ "$open_prs" = "0" ]] && git ls-remote --exit-code --heads origin "$branch" > /dev/null; then
+            git push origin --delete "$branch"
+          fi
           if git diff --quiet -- README.md badges.json; then
             echo "README benchmark counts and community tables are current." >> "$GITHUB_STEP_SUMMARY"
             if [[ "$open_prs" != "0" ]]; then
