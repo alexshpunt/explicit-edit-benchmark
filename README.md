@@ -96,12 +96,12 @@ scoring.
 <!-- benchmark-badges:explicit-edit/explicit-edit:start -->
 <p align="center">
   <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/suites-1-blue" alt="explicit-edit/explicit-edit: 1 suites"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/runs-160-blue" alt="explicit-edit/explicit-edit: 160 runs"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/contributors-6-blue" alt="explicit-edit/explicit-edit: 6 contributors"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/observations-40249-blue" alt="explicit-edit/explicit-edit: 40249 observations"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/models-34-blue" alt="explicit-edit/explicit-edit: 34 models"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/configs-177-blue" alt="explicit-edit/explicit-edit: 177 configs"></a>
-  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/harnesses-36-blue" alt="explicit-edit/explicit-edit: 36 harnesses"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/runs-230-blue" alt="explicit-edit/explicit-edit: 230 runs"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/contributors-8-blue" alt="explicit-edit/explicit-edit: 8 contributors"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/observations-56521-blue" alt="explicit-edit/explicit-edit: 56521 observations"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/models-38-blue" alt="explicit-edit/explicit-edit: 38 models"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/configs-220-blue" alt="explicit-edit/explicit-edit: 220 configs"></a>
+  <a href="https://huggingface.co/spaces/alexshpunt/benchmark-explorer?filter.benchmark=explicit-edit%2Fexplicit-edit"><img src="https://img.shields.io/badge/harnesses-37-blue" alt="explicit-edit/explicit-edit: 37 harnesses"></a>
 </p>
 <!-- benchmark-badges:explicit-edit/explicit-edit:end -->
 
@@ -139,9 +139,10 @@ Thank you to everyone who shares benchmark observations. Your work makes this pu
 | [@alexshpunt](https://huggingface.co/alexshpunt)           |            15 |             15 |
 | [@ashokkumards](https://huggingface.co/ashokkumards)       |             1 |              1 |
 | [@dirac-run](https://huggingface.co/dirac-run)             |             4 |              4 |
+| [@drode1](https://huggingface.co/drode1)                   |             6 |              6 |
 | [@TreyThomasCodes](https://huggingface.co/TreyThomasCodes) |             7 |              7 |
 | [@user2221](https://huggingface.co/user2221)               |             5 |              5 |
-| [@xuankunv1](https://huggingface.co/xuankunv1)             |            22 |             19 |
+| [@xuankunv1](https://huggingface.co/xuankunv1)             |            24 |             21 |
 | [@Yugimob](https://huggingface.co/Yugimob)                 |            23 |             23 |
 
 ## Accepted harnesses
@@ -158,13 +159,13 @@ Thank you to everyone who shares benchmark observations. Your work makes this pu
 | [`dsh-standard`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Adsh-standard%40latest)                                       |             2 |              6 |
 | [`github-copilot-cli-default`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Agithub-copilot-cli-default%40latest)           |             2 |              6 |
 | [`jerryan-pi-hashline-edit`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Ajerryan-pi-hashline-edit%40latest)               |             1 |              1 |
-| [`oh-my-pi-default`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Aoh-my-pi-default%40latest)                               |             3 |              7 |
-| [`opencode-default`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Aopencode-default%40latest)                               |             2 |              6 |
+| [`oh-my-pi-default`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Aoh-my-pi-default%40latest)                               |             8 |             10 |
+| [`opencode-default`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Aopencode-default%40latest)                               |             8 |              9 |
 | [`personal-pi-extensions-opencode`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Apersonal-pi-extensions-opencode%40latest) |             1 |              1 |
 | [`pi-agent-ide`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-agent-ide%40latest)                                       |            45 |             47 |
 | [`pi-agent-ide-codemode`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-agent-ide-codemode%40latest)                     |            33 |             33 |
 | [`pi-apply-patch`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-apply-patch%40latest)                                   |             1 |              1 |
-| [`pi-better-edit`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-better-edit%40latest)                                   |            23 |             20 |
+| [`pi-better-edit`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-better-edit%40latest)                                   |            25 |             22 |
 | [`pi-better-read-edit`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-better-read-edit%40latest)                         |             1 |              1 |
 | [`pi-codex-conversion`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-codex-conversion%40latest)                         |             1 |              1 |
 | [`pi-codex-edit`](https://huggingface.co/spaces/alexshpunt/benchmark-explorer?card=harness%3Api-codex-edit%40latest)                                     |             1 |              1 |
