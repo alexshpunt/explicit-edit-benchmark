@@ -17,7 +17,26 @@ test("production Dataset writers use a scoped main-branch identity, not a stored
     assert.match(source, /id-token: write/u, name);
     assert.match(source, /node scripts\/huggingface-dataset-oidc\.mjs/u, name);
     assert.match(source, /HF_TOKEN: \$\{\{ steps\.publisher\.outputs\.token \}\}/u, name);
-    assert.doesNotMatch(source, /secrets\.|HF_DISCUSSION_TOKEN:/u, name);
+    // The only stored Hub secret is the discussion-only token, and only the
+    // acceptance workflows that close candidate PRs receive it.
+    const secrets = [...source.matchAll(/secrets\.[A-Za-z0-9_]+/gu)].map((match) => match[0]);
+    const closesCandidates = name !== "correct-huggingface-usage.yml";
+    assert.deepEqual(
+      secrets,
+      closesCandidates ? Array(secrets.length).fill("secrets.HF_DISCUSSION_TOKEN") : [],
+      name,
+    );
+    assert.equal(secrets.length > 0, closesCandidates, name);
+    assert.doesNotMatch(source, /HF_TOKEN: \$\{\{ secrets\./u, name);
+  }
+});
+
+test("acceptance fails the job when an accepted candidate PR cannot be closed", async () => {
+  for (const name of ["auto-accept-official.yml", "accept-huggingface-observation.yml"]) {
+    const source = await workflow(name);
+    assert.match(source, /HF_DISCUSSION_TOKEN: \$\{\{ secrets\.HF_DISCUSSION_TOKEN \}\}/u, name);
+    assert.match(source, /::error::[^\n]*could not be closed/u, name);
+    assert.doesNotMatch(source, /::warning::[^\n]*could not be closed/u, name);
   }
 });
 

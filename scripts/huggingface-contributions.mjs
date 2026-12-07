@@ -311,10 +311,15 @@ export async function closeHuggingFaceCandidate(
       body: JSON.stringify({ status: "closed", comment: receipt }),
     },
   );
-  if (!response.ok)
+  if (!response.ok) {
+    const hint =
+      response.status === 401 || response.status === 403
+        ? ` The token cannot close discussions; Dataset writes use a short-lived Trusted Publisher token without that permission, so HF_DISCUSSION_TOKEN must hold a fine-grained token with discussion write access to ${repository}.`
+        : "";
     throw Error(
-      `Hugging Face candidate close failed (${response.status}): ${await response.text()}`,
+      `Hugging Face candidate close failed (${response.status}): ${await response.text()}.${hint}`,
     );
+  }
 }
 
 export async function readDatasetIndex(snapshot) {
@@ -354,7 +359,7 @@ export async function acceptHuggingFaceCandidate({
   const repo = datasetRepository(repository);
   const token = await resolveHuggingFaceToken({ accessToken });
   if (!token) throw Error("HF_TOKEN is required to accept a Hugging Face candidate");
-  const discussionToken = discussionAccessToken ?? token;
+  const discussionToken = discussionAccessToken || token;
   const candidateNumber = String(candidateRevision);
   if (!/^\d+$/.test(candidateNumber)) throw Error("Candidate number must be numeric");
   const parentCommit = await headCommit(hub, repo, token);

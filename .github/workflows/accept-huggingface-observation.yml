@@ -63,6 +63,7 @@ jobs:
           CANDIDATE_REF: ${{ inputs.candidate_ref }}
           DATASET_REPOSITORY: ${{ inputs.dataset_repository }}
           HF_TOKEN: ${{ steps.publisher.outputs.token }}
+          HF_DISCUSSION_TOKEN: ${{ secrets.HF_DISCUSSION_TOKEN }}
         run: |
           set -euo pipefail
           args=(
@@ -99,7 +100,8 @@ jobs:
             "- files added or updated: " + ((.operationCount // 0) | tostring)
           ' "$result" >> "$GITHUB_STEP_SUMMARY"
           if [[ "$(jq --raw-output .candidateClosed "$result")" = "false" ]]; then
-            echo "::warning::Dataset commit succeeded, but the candidate PR could not be closed."
+            echo "::error::Dataset commit succeeded, but the candidate PR could not be closed: $(jq --raw-output .closeError "$result"). Check the HF_DISCUSSION_TOKEN secret."
+            exit 1
           fi
 
   notify-explorer:
