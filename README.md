@@ -132,7 +132,7 @@ New task ideas and harness contributions are welcome.
 
 ## Data contributors
 
-Thank you to everyone who shares benchmark observations. (probe) Your work makes this public comparison possible.
+Thank you to everyone who shares benchmark observations. Your work makes this public comparison possible.
 
 | Contributor                                                | Accepted runs | Configurations |
 | ---------------------------------------------------------- | ------------: | -------------: |
