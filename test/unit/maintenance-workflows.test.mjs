@@ -53,3 +53,26 @@ test("README sync opens a new pull request after the previous one was merged", a
   assert.match(source, /gh pr list .*--state open/u);
   assert.doesNotMatch(source, /gh pr view "\$branch"/u);
 });
+
+test("README sync merges itself without a manual approval", async () => {
+  const sync = await workflow("sync-community-readme.yml");
+  const ci = await workflow("ci.yml");
+
+  assert.match(ci, /workflow_dispatch:/u);
+  assert.match(sync, /actions: write/u);
+  assert.match(sync, /gh workflow run ci\.yml --ref "\$branch"/u);
+  assert.match(sync, /gh pr merge "\$branch" --auto/u);
+  assert.doesNotMatch(sync, /secrets\./u);
+});
+
+test("every Dataset writer refreshes the README after a Dataset change", async () => {
+  for (const name of [
+    "auto-accept-official.yml",
+    "accept-huggingface-observation.yml",
+    "correct-huggingface-usage.yml",
+  ]) {
+    const source = await workflow(name);
+    assert.match(source, /gh workflow run sync-community-readme\.yml/u, name);
+    assert.match(source, /actions: write/u, name);
+  }
+});
