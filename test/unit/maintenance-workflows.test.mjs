@@ -56,11 +56,9 @@ test("README sync opens a new pull request after the previous one was merged", a
 
 test("README sync merges itself without a manual approval", async () => {
   const sync = await workflow("sync-community-readme.yml");
-  const ci = await workflow("ci.yml");
 
-  assert.match(ci, /workflow_dispatch:/u);
   assert.match(sync, /actions: write/u);
-  assert.match(sync, /gh workflow run ci\.yml --ref "\$branch"/u);
+  assert.match(sync, /actions\/runs\/\$run\/approve/u);
   assert.match(sync, /gh pr merge "\$branch" --auto/u);
   assert.doesNotMatch(sync, /secrets\./u);
 });

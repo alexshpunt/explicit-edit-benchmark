@@ -4,8 +4,6 @@ name: Check benchmark
   push:
     branches: [main]
   pull_request:
-  # Lets the README sync workflow run the required check on its own branch without approval.
-  workflow_dispatch:
 permissions:
   contents: read
 jobs:

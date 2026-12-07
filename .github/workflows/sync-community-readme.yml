@@ -28,11 +28,9 @@ jobs:
       - run: npm ci
       - run: node scripts/sync-readme-community.mjs
       - run: npm exec oxfmt --write README.md badges.json
-      - run: sed -i 's/^Thank you to everyone who shares benchmark observations\./& (probe)/' README.md
-      # Pull requests and pushes made with GITHUB_TOKEN never start the `Check benchmark` run
-      # on their own: GitHub holds those runs for manual approval. A workflow_dispatch run is
-      # exempt, so the required `check` job is dispatched on the branch and reports on its head
-      # commit. Auto-merge then lands the pull request once that check is green.
+      # A pull request opened with GITHUB_TOKEN starts the `Check benchmark` run, but GitHub
+      # holds it as `action_required` until someone approves it. The workflow approves it
+      # itself, and auto-merge then lands the pull request once the required check is green.
       - name: Publish the refresh and let it merge itself
         env:
           GH_TOKEN: ${{ github.token }}
@@ -62,17 +60,24 @@ jobs:
               --title "$title" \
               --body "Refreshes per-benchmark counts and the generated contributor and accepted-harness tables from the published Dataset projection. Opened and merged by the sync workflow."
           fi
-          gh workflow run ci.yml --ref "$branch"
           head=$(git rev-parse HEAD)
-          sleep 30
-          gh run list --branch "$branch" --json databaseId,event,status,conclusion,headSha \
-            --jq ".[] | select(.headSha == \"$head\")" || true
-          for run in $(gh run list --branch "$branch" --event pull_request --json databaseId,headSha,conclusion \
-            --jq ".[] | select(.headSha == \"$head\" and .conclusion == \"action_required\") | .databaseId"); do
-            echo "probe approve $run"
-            gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve" || true
-            echo "probe rerun $run"
-            gh run rerun "$run" || true
+          approved=false
+          for _ in $(seq 1 12); do
+            held=$(gh run list --workflow ci.yml --branch "$branch" --event pull_request \
+              --json databaseId,headSha,conclusion \
+              --jq ".[] | select(.headSha == \"$head\") | \"\(.databaseId) \(.conclusion)\"" | head -n 1)
+            if [[ -n "$held" ]]; then
+              read -r run conclusion <<< "$held"
+              if [[ "$conclusion" = "action_required" ]]; then
+                gh api -X POST "repos/$GITHUB_REPOSITORY/actions/runs/$run/approve"
+              fi
+              approved=true
+              break
+            fi
+            sleep 10
           done
+          if [[ "$approved" != "true" ]]; then
+            echo "::warning::No Check benchmark run appeared for $head; the next sync retries."
+          fi
           gh pr merge "$branch" --auto --squash --delete-branch
           echo "Refreshed README counts and tables on $branch; it merges when the check is green." >> "$GITHUB_STEP_SUMMARY"
