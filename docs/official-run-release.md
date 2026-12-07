@@ -69,7 +69,9 @@ Each writer requests a GitHub identity with audience `https://huggingface.co` af
 
 To check the scheduled acceptance publisher, dispatch `auto-accept-official.yml` from `main` with `oidc_check_only=true`. The same identity must be denied an exchange for an unrelated Dataset. The canonical token must pass authorization at the Dataset commit endpoint: the check sends no file operations and uses an invalid parent, expects the parent rejection, and confirms that Dataset `main` did not move. The check neither accepts candidates nor deploys the Explorer. It does not exercise the separate publisher entries for manual acceptance and corrections.
 
-The Hub may reject discussion actions with a content-write token. Publication success is independent of receipt delivery or candidate closure. A failed close is reported as `candidateClosed: false`; an official caller can post the receipt and close its own PR after verifying acceptance. For community candidates and correction receipts, reconcile the discussion separately with the contributor or a maintainer. Do not repeat the Dataset write to send a receipt.
+The Hub rejects discussion actions, including closing a candidate PR, with a Trusted Publisher token: that token only carries `repo.content.read` or `repo.content.write`. Candidate PRs are therefore closed with a separate fine-grained token stored as the Actions secret `HF_DISCUSSION_TOKEN`. It holds only the repository permission to interact with discussions and pull requests on the canonical Dataset, and it is passed only to the acceptance steps of `auto-accept-official.yml` and `accept-huggingface-observation.yml`.
+
+Publication success is independent of receipt delivery or candidate closure: the Dataset commit is never repeated to send a receipt. A failed close is reported as `candidateClosed: false` with the Hugging Face error, and the job then fails so the problem is visible. The next scheduled poll retries every accepted candidate that is still open. Correction receipts (`correct-huggingface-usage.yml`) do not receive the secret; reconcile those discussions with a maintainer.
 
 ## Delivery recovery
 

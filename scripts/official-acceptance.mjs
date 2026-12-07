@@ -19,6 +19,7 @@ import { auditModelProjectionRebuild } from "./model-projection-audit.mjs";
 import { downloadSnapshotWithRetry } from "./snapshot-retry.mjs";
 import {
   assertPreserved,
+  closeHuggingFaceCandidate,
   headCommit,
   publishDirectory,
   readDatasetIndex,
@@ -142,20 +143,6 @@ async function closeAcceptedCandidates({
     }
   }
 }
-async function closeCandidate(repository, candidateNumber, token, receipt) {
-  const response = await fetch(
-    `https://huggingface.co/api/datasets/${repository}/discussions/${candidateNumber}/status`,
-    {
-      method: "POST",
-      headers: { authorization: `Bearer ${token}`, "content-type": "application/json" },
-      body: JSON.stringify({ status: "closed", comment: receipt }),
-    },
-  );
-  if (!response.ok)
-    throw Error(
-      `Hugging Face candidate close failed (${response.status}): ${await response.text()}`,
-    );
-}
 
 function parseJsonLines(content) {
   return content
@@ -253,13 +240,13 @@ export async function acceptOfficialCandidates({
   policyFile = "policies/official-runs/v1.json",
   fetchImpl = fetch,
   attestationVerifier = verifyAttestation,
-  close = closeCandidate,
+  close = closeHuggingFaceCandidate,
   dryRun = false,
 }) {
   if (!REPOSITORY.test(repository ?? "")) throw Error("Dataset repository must be owner/name");
   const token = await resolveHuggingFaceToken({ accessToken });
   if (!token) throw Error("HF_TOKEN is required to accept official candidates");
-  const discussionToken = discussionAccessToken ?? token;
+  const discussionToken = discussionAccessToken || token;
   const repo = { type: "dataset", name: repository };
   const parentCommit = await headCommit(hub, repo, token);
   const workspace = path.resolve(workspaceDirectory);

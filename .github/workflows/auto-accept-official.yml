@@ -99,6 +99,7 @@ jobs:
           DATASET_REPOSITORY: alexshpunt/explicit-edit-benchmark
           CANDIDATE: ${{ inputs.candidate }}
           HF_TOKEN: ${{ steps.publisher.outputs.token }}
+          HF_DISCUSSION_TOKEN: ${{ secrets.HF_DISCUSSION_TOKEN }}
           MAX_CANDIDATES: "4"
           DRY_RUN: ${{ inputs.dry_run }}
           MODEL_PROJECTION_ONLY: ${{ inputs.model_projection_only }}
@@ -140,6 +141,7 @@ jobs:
           DATASET_REPOSITORY: alexshpunt/explicit-edit-benchmark
           MAX_CANDIDATES: "4"
           HF_TOKEN: ${{ steps.publisher.outputs.token }}
+          HF_DISCUSSION_TOKEN: ${{ secrets.HF_DISCUSSION_TOKEN }}
         run: |
           set -euo pipefail
           result="$RUNNER_TEMP/community-result.json"
@@ -189,7 +191,9 @@ jobs:
             echo "::warning::$rejected community candidate(s) need contributor correction."
           fi
           if (( close_failures > 0 )); then
-            echo "::warning::$close_failures accepted candidate PR(s) could not be closed."
+            echo "::error::$close_failures accepted candidate PR(s) could not be closed; see closeError in the community result. Check the HF_DISCUSSION_TOKEN secret."
+            jq --raw-output '.accepted[] | select(.candidateClosed == false) | "- #\(.candidate): \(.closeError)"' "$result" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
       - name: Summarize acceptance batch
         if: always() && steps.acceptance.outcome != 'skipped'
@@ -216,7 +220,9 @@ jobs:
             echo "::warning::$rejected official candidate(s) were rejected; see the acceptance summary."
           fi
           if (( close_failures > 0 )); then
-            echo "::warning::$close_failures accepted candidate(s) could not be closed; contributor delivery will retry."
+            echo "::error::$close_failures accepted candidate(s) could not be closed; see closeError in the acceptance result. Check the HF_DISCUSSION_TOKEN secret."
+            jq --raw-output '.accepted[] | select(.candidateClosed == false) | "- #\(.candidate): \(.closeError)"' "$result" >> "$GITHUB_STEP_SUMMARY"
+            exit 1
           fi
 
   notify-explorer:

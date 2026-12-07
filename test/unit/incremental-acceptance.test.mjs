@@ -75,7 +75,15 @@ test("official candidate listing keeps the execution identity for durable duplic
   assert.deepEqual(candidates, [{ number: 45, executionId }]);
 });
 
-test("already accepted official candidates receive a receipt and are closed", async () => {
+for (const [label, discussionAccessToken, expectedToken] of [
+  ["a discussion token", "discussion-token", "discussion-token"],
+  ["an empty discussion token (an unset secret)", "", "dataset-token"],
+])
+  test(`already accepted official candidates receive a receipt and are closed with ${label}`, async () => {
+    await duplicateOfficialCandidateIsClosed(discussionAccessToken, expectedToken);
+  });
+
+async function duplicateOfficialCandidateIsClosed(discussionAccessToken, expectedToken) {
   const workspace = await mkdtemp(path.join(os.tmpdir(), "official-duplicate-"));
   const executionId = "a".repeat(64);
   const parentCommit = "b".repeat(40);
@@ -114,7 +122,7 @@ test("already accepted official candidates receive a receipt and are closed", as
       repository: "owner/dataset",
       candidateNumbers: [{ number: 44, executionId }],
       accessToken: "dataset-token",
-      discussionAccessToken: "discussion-token",
+      discussionAccessToken,
       workspaceDirectory: workspace,
       hub,
       close: async (...args) => closed.push(args),
@@ -129,14 +137,14 @@ test("already accepted official candidates receive a receipt and are closed", as
       [
         "owner/dataset",
         44,
-        "discussion-token",
+        expectedToken,
         `Execution ${executionId} was already accepted on Dataset main at ${parentCommit}.`,
       ],
     ]);
   } finally {
     await rm(workspace, { recursive: true, force: true });
   }
-});
+}
 
 test("Explorer summary keeps UI facts and removes private or unused evidence", () => {
   const summary = compactExplorerSummary(
