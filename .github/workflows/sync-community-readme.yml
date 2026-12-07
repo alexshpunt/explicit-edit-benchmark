@@ -7,6 +7,7 @@ name: Sync benchmark README counts and community tables
     - cron: "17 */6 * * *"
 
 permissions:
+  actions: write
   contents: write
   pull-requests: write
 
@@ -19,33 +20,47 @@ jobs:
     runs-on: ubuntu-22.04
     steps:
       - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
       - uses: actions/setup-node@249970729cb0ef3589644e2896645e5dc5ba9c38
         with:
           node-version: "24"
       - run: npm ci
       - run: node scripts/sync-readme-community.mjs
       - run: npm exec oxfmt --write README.md badges.json
-      - name: Open or update the generated README pull request
+      # Pull requests and pushes made with GITHUB_TOKEN never start the `Check benchmark` run
+      # on their own: GitHub holds those runs for manual approval. A workflow_dispatch run is
+      # exempt, so the required `check` job is dispatched on the branch and reports on its head
+      # commit. Auto-merge then lands the pull request once that check is green.
+      - name: Publish the refresh and let it merge itself
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
           set -euo pipefail
+          branch=automation/community-readme
+          title="docs: refresh benchmark counts and community tables"
+          open_prs=$(gh pr list --head "$branch" --state open --json number --jq length)
           if git diff --quiet -- README.md badges.json; then
             echo "README benchmark counts and community tables are current." >> "$GITHUB_STEP_SUMMARY"
+            if [[ "$open_prs" != "0" ]]; then
+              gh pr close "$branch" --delete-branch \
+                --comment "main already holds these counts and tables."
+            fi
             exit 0
           fi
-          branch=automation/community-readme
           git config user.name github-actions[bot]
           git config user.email 41898282+github-actions[bot]@users.noreply.github.com
           git checkout -B "$branch"
           git add README.md badges.json
-          git commit -m "docs: refresh benchmark counts and community tables"
+          git commit -m "$title"
           git push --force origin "$branch"
-          open_prs=$(gh pr list --head "$branch" --state open --json number --jq length)
           if [[ "$open_prs" = "0" ]]; then
             gh pr create \
               --base main \
               --head "$branch" \
-              --title "docs: refresh benchmark counts and community tables" \
-              --body "Refreshes per-benchmark counts and the generated contributor and accepted-harness tables from the published Dataset projection."
+              --title "$title" \
+              --body "Refreshes per-benchmark counts and the generated contributor and accepted-harness tables from the published Dataset projection. Opened and merged by the sync workflow."
           fi
+          gh workflow run ci.yml --ref "$branch"
+          gh pr merge "$branch" --auto --squash --delete-branch
+          echo "Refreshed README counts and tables on $branch; it merges when the check is green." >> "$GITHUB_STEP_SUMMARY"

@@ -107,3 +107,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: gh workflow run deploy-explorer.yml --repo "$GITHUB_REPOSITORY" --ref main
+      - name: Refresh the README counts and community tables
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh workflow run sync-community-readme.yml --repo "$GITHUB_REPOSITORY" --ref main

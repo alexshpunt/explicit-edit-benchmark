@@ -119,7 +119,8 @@ There are 226 of them: replacements, insertions, deletions, copies, moves, large
 
 Each badge block counts only that benchmark's published data. `suites` counts
 published benchmark versions; `contributors` counts attributed Dataset submitters.
-The scheduled Dataset-to-README sync refreshes both blocks.
+The Dataset-to-README sync refreshes both blocks and merges itself: it runs after every
+Dataset change and every six hours as a fallback.
 
 Results live in the [Benchmark Explorer](https://huggingface.co/spaces/alexshpunt/benchmark-explorer)
 and the [Hugging Face Dataset](https://huggingface.co/datasets/alexshpunt/explicit-edit-benchmark).
