@@ -89,6 +89,8 @@ jobs:
           space="$RUNNER_TEMP/explorer-space"
           npm run build:static -- "$space"
           npm run build:snapshot -- "$space"
+          # The upload mirrors this folder, so snapshots left out of it are deleted from the Space.
+          node scripts/keep-previous-snapshot.mts "$space" "$SPACE_URL"
           jq -e --arg revision "$DATASET_REVISION" '.revision == $revision' "$space/snapshot-manifest.json" > /dev/null
           jq -n --arg tree "$EXPLORER_TREE" --arg run "$GITHUB_RUN_ID/$GITHUB_RUN_ATTEMPT" \
             '{explorerTree: $tree, run: $run}' > "$space/deployment.json"
@@ -127,6 +129,9 @@ jobs:
               repo_type="space",
               revision="main",
               parent_commit=sys.argv[1],
+              # Make the Space mirror the staged folder: files it no longer contains,
+              # such as old snapshots, are deleted in the same commit.
+              delete_patterns="*",
               token=True,
               commit_message=f'Deploy Explorer snapshot {os.environ["DATASET_REVISION"]}',
           )

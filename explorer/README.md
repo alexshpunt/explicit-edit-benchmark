@@ -21,6 +21,16 @@ tests. It stages a checked snapshot and verifies that the Space serves both the
 expected Dataset revision in `snapshot-manifest.json` and the run ID, attempt,
 and Explorer tree in `deployment.json`.
 
+The upload makes the Space mirror the staged folder: a file the deploy no longer
+produces is deleted in the same commit. Snapshots are content-addressed, so each
+deploy would otherwise leave its predecessor behind. The deploy copies the
+snapshot that the live Space currently serves into the staged folder first,
+because a browser that loaded the old `snapshot-manifest.json` just before the
+switch may still request that file. The Space therefore holds the current
+snapshot and at most one earlier one. Hugging Face keeps deleted files in the
+Space's Git history, so this stops growth in the served files, not in the stored
+history.
+
 The uploader uses a short-lived Hugging Face token scoped to
 `spaces/alexshpunt/benchmark-explorer`. In the Space's settings, add a
 [Trusted Publisher](https://huggingface.co/docs/hub/trusted-publishers) for
